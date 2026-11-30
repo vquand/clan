@@ -47,7 +47,9 @@ interface MemberFormState {
   deathYear: string;
   deathDate: string;
   ageAtDeath: string;
-  ageAtDeathQualifier: '' | NonNullable<AdminMemberInput['ageAtDeathQualifier']>;
+  ageAtDeathQualifier:
+    | ''
+    | NonNullable<AdminMemberInput['ageAtDeathQualifier']>;
   ageGroup: '' | 'senior';
   headStatus: '' | 'current' | 'previous';
   avatarStyle: NonNullable<AdminMemberInput['avatarStyle']>;
@@ -110,8 +112,10 @@ function toForm(member: Member | null): MemberFormState {
         : '',
     avatarStyle: member.avatarStyle ?? 'default',
     avatarImageUrl: member.avatarImageUrl ?? '',
-    deathAnniversaryLunarDay: member.deathAnniversaryLunar?.day.toString() ?? '',
-    deathAnniversaryLunarMonth: member.deathAnniversaryLunar?.month.toString() ?? '',
+    deathAnniversaryLunarDay:
+      member.deathAnniversaryLunar?.day.toString() ?? '',
+    deathAnniversaryLunarMonth:
+      member.deathAnniversaryLunar?.month.toString() ?? '',
     hometown: member.hometown ?? '',
     residence: member.residence ?? '',
     biography: member.biography ?? '',
@@ -185,7 +189,9 @@ function RelationPicker({
         multiple
         value={selectedOptions}
         itemToStringLabel={(option) => option.name}
-        onValueChange={(nextValue) => onChange(nextValue.map((option) => option.id))}
+        onValueChange={(nextValue) =>
+          onChange(nextValue.map((option) => option.id))
+        }
       >
         <ComboboxChips ref={anchor} className="admin-relation-picker">
           <ComboboxValue>
@@ -209,7 +215,10 @@ function RelationPicker({
             )}
           </ComboboxValue>
         </ComboboxChips>
-        <ComboboxContent anchor={anchor} className="admin-relation-picker-content">
+        <ComboboxContent
+          anchor={anchor}
+          className="admin-relation-picker-content"
+        >
           <ComboboxEmpty>No matching member found.</ComboboxEmpty>
           <ComboboxList>
             {(option: (typeof options)[number], index) => (
@@ -312,7 +321,10 @@ export function AdminMemberForm({
             className="admin-select"
             value={form.gender}
             onChange={(event) =>
-              setField('gender', event.target.value as MemberFormState['gender'])
+              setField(
+                'gender',
+                event.target.value as MemberFormState['gender'],
+              )
             }
           >
             <option value="male">Male</option>
@@ -344,7 +356,10 @@ export function AdminMemberForm({
             className="admin-select"
             value={form.status}
             onChange={(event) =>
-              setField('status', event.target.value as MemberFormState['status'])
+              setField(
+                'status',
+                event.target.value as MemberFormState['status'],
+              )
             }
           >
             <option value="">Not set</option>
@@ -474,7 +489,10 @@ export function AdminMemberForm({
             className="admin-select"
             value={form.ageGroup}
             onChange={(event) =>
-              setField('ageGroup', event.target.value as MemberFormState['ageGroup'])
+              setField(
+                'ageGroup',
+                event.target.value as MemberFormState['ageGroup'],
+              )
             }
           >
             <option value="">None</option>

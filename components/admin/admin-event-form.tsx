@@ -37,8 +37,13 @@ interface EventFormState {
   solarDates: string;
 }
 
-function toForm(event: ClanEvent | null, locations: ClanLocation[]): EventFormState {
-  const savedLocation = locations.find((location) => location.id === event?.locationId);
+function toForm(
+  event: ClanEvent | null,
+  locations: ClanLocation[],
+): EventFormState {
+  const savedLocation = locations.find(
+    (location) => location.id === event?.locationId,
+  );
   return {
     title: event?.title ?? '',
     type: event?.type ?? 'gathering',
@@ -63,7 +68,10 @@ function toForm(event: ClanEvent | null, locations: ClanLocation[]): EventFormSt
 
 function parseSolarDates(value: string) {
   const dates: Record<number, string> = {};
-  for (const line of value.split('\n').map((item) => item.trim()).filter(Boolean)) {
+  for (const line of value
+    .split('\n')
+    .map((item) => item.trim())
+    .filter(Boolean)) {
     const [year, date] = line.split('=').map((item) => item.trim());
     if (year && date) dates[Number(year)] = date;
   }
@@ -78,7 +86,9 @@ export function AdminEventForm({
   onCancel,
   onSubmit,
 }: EventFormProps) {
-  const [form, setForm] = useState<EventFormState>(() => toForm(event, locations));
+  const [form, setForm] = useState<EventFormState>(() =>
+    toForm(event, locations),
+  );
   function setField<Key extends keyof EventFormState>(
     key: Key,
     value: EventFormState[Key],
@@ -113,13 +123,14 @@ export function AdminEventForm({
     );
     const locationName =
       form.locationMode === 'saved'
-        ? selectedLocation?.name ?? form.locationName
+        ? (selectedLocation?.name ?? form.locationName)
         : form.locationMode === 'custom'
           ? form.locationName.trim()
           : '';
     const isKnownLocation = locations.some(
       (location) =>
-        location.name.trim().toLocaleLowerCase() === locationName.toLocaleLowerCase(),
+        location.name.trim().toLocaleLowerCase() ===
+        locationName.toLocaleLowerCase(),
     );
     const saveLocation =
       form.locationMode === 'custom' &&
@@ -155,7 +166,9 @@ export function AdminEventForm({
             id="event-title"
             required
             value={form.title}
-            onChange={(eventToChange) => setField('title', eventToChange.target.value)}
+            onChange={(eventToChange) =>
+              setField('title', eventToChange.target.value)
+            }
           />
         </div>
         <div className="admin-field">
@@ -165,7 +178,10 @@ export function AdminEventForm({
             className="admin-select"
             value={form.type}
             onChange={(eventToChange) =>
-              setField('type', eventToChange.target.value as EventFormState['type'])
+              setField(
+                'type',
+                eventToChange.target.value as EventFormState['type'],
+              )
             }
           >
             <option value="gathering">Gathering</option>
@@ -219,7 +235,9 @@ export function AdminEventForm({
             max="31"
             required
             value={form.day}
-            onChange={(eventToChange) => setField('day', eventToChange.target.value)}
+            onChange={(eventToChange) =>
+              setField('day', eventToChange.target.value)
+            }
           />
         </div>
         <div className="admin-field">
@@ -231,7 +249,9 @@ export function AdminEventForm({
             max="12"
             required
             value={form.month}
-            onChange={(eventToChange) => setField('month', eventToChange.target.value)}
+            onChange={(eventToChange) =>
+              setField('month', eventToChange.target.value)
+            }
           />
         </div>
         <div className="admin-field">
@@ -259,7 +279,9 @@ export function AdminEventForm({
             min="1"
             max="9999"
             value={form.year}
-            onChange={(eventToChange) => setField('year', eventToChange.target.value)}
+            onChange={(eventToChange) =>
+              setField('year', eventToChange.target.value)
+            }
           />
         </div>
         <div className="admin-field admin-field--wide">
@@ -268,7 +290,9 @@ export function AdminEventForm({
             id="event-location"
             className="admin-select"
             value={form.locationMode === 'custom' ? 'custom' : form.locationId}
-            onChange={(eventToChange) => chooseLocation(eventToChange.target.value)}
+            onChange={(eventToChange) =>
+              chooseLocation(eventToChange.target.value)
+            }
           >
             <option value="">No location</option>
             {locations.map((location) => (
@@ -303,7 +327,9 @@ export function AdminEventForm({
               />
             </div>
             <div className="admin-field admin-field--wide">
-              <label htmlFor="event-location-map-url">Google Maps shared URL</label>
+              <label htmlFor="event-location-map-url">
+                Google Maps shared URL
+              </label>
               <Input
                 id="event-location-map-url"
                 type="url"
@@ -322,7 +348,9 @@ export function AdminEventForm({
             id="event-description"
             rows={3}
             value={form.description}
-            onChange={(eventToChange) => setField('description', eventToChange.target.value)}
+            onChange={(eventToChange) =>
+              setField('description', eventToChange.target.value)
+            }
           />
         </div>
         <div className="admin-field admin-field--wide">
@@ -336,7 +364,10 @@ export function AdminEventForm({
             onChange={(eventToChange) =>
               setField(
                 'relatedMemberIds',
-                Array.from(eventToChange.currentTarget.selectedOptions, (option) => option.value),
+                Array.from(
+                  eventToChange.currentTarget.selectedOptions,
+                  (option) => option.value,
+                ),
               )
             }
           >
@@ -355,13 +386,22 @@ export function AdminEventForm({
             rows={4}
             placeholder={'One per line, for example:\n2026=2026-09-27'}
             value={form.solarDates}
-            onChange={(eventToChange) => setField('solarDates', eventToChange.target.value)}
+            onChange={(eventToChange) =>
+              setField('solarDates', eventToChange.target.value)
+            }
           />
-          <small>Use this for lunar events that need a checked solar date.</small>
+          <small>
+            Use this for lunar events that need a checked solar date.
+          </small>
         </div>
       </div>
       <div className="admin-form-actions">
-        <Button type="button" variant="outline" onClick={onCancel} disabled={pending}>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={onCancel}
+          disabled={pending}
+        >
           Cancel
         </Button>
         <Button type="submit" disabled={pending}>

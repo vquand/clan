@@ -99,7 +99,10 @@ void test('converts import-only keys into generated database IDs', () => {
       google_map_url: 'https://maps.google.com/?q=family',
     },
   ]);
-  assert.equal(normalized.events[0].location_id, '10000000-0000-4000-8000-000000000012');
+  assert.equal(
+    normalized.events[0].location_id,
+    '10000000-0000-4000-8000-000000000012',
+  );
 });
 
 void test('requires an explicit clan relationship for every seed member', () => {

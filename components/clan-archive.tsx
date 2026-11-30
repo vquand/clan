@@ -411,6 +411,20 @@ function MemberLegend({
   );
 }
 
+function MemberName({ name }: { name: string }) {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  return (
+    <strong className="member-name">
+      {words.map((word, index) => (
+        <span className="member-name__word" key={index}>
+          {word}
+          {index < words.length - 1 ? ' ' : ''}
+        </span>
+      ))}
+    </strong>
+  );
+}
+
 function MemberCard({
   member,
   locale,
@@ -429,7 +443,7 @@ function MemberCard({
       <MemberAvatar member={member} />
       <span className="member-card__body">
         <span className="member-card__topline">
-          <strong>{member.fullName}</strong>
+          <MemberName name={member.fullName} />
           <ChevronRight aria-hidden="true" />
         </span>
         <span className="member-card__meta">
@@ -708,7 +722,7 @@ function PersonPill({
     >
       <MemberAvatar member={member} small />
       <span>
-        <strong>{member.fullName}</strong>
+        <MemberName name={member.fullName} />
         <small>
           <MemberAge member={member} locale={locale} />
         </small>
@@ -1759,7 +1773,7 @@ function MemberDetail({
                 <div key={person.id}>
                   <MemberAvatar member={person} small />
                   <span>
-                    <strong>{person.fullName}</strong>
+                    <MemberName name={person.fullName} />
                     <small>
                       {describeRelationship(member, person, members, locale)}
                     </small>

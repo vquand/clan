@@ -1203,7 +1203,7 @@ test('admin can drag sibling order in the main tree and save it', async ({
   expect(lastOrder[0]).toBe(memberIdByName.get(namesBefore.at(-1)!));
 });
 
-test('widens tree people pills to display complete Vietnamese names', async ({
+test('stacks each word of a tree name on its own line without clipping', async ({
   page,
 }) => {
   const longName = 'Đỗ Văn Tiền Nguyễn Thị Minh Khánh';
@@ -1244,19 +1244,23 @@ test('widens tree people pills to display complete Vietnamese names', async ({
     .filter({ hasText: longName });
   await expect(longNamePill).toBeVisible();
   await expect(longNamePill.locator('strong')).toHaveText(longName);
-  const dimensions = await longNamePill.evaluate((element) => {
+  const words = longName.split(' ');
+  const layout = await longNamePill.evaluate((element) => {
     const name = element.querySelector('strong');
     if (!name) throw new Error('Missing member name');
+    const tops = [...name.querySelectorAll('.member-name__word')].map((word) =>
+      Math.round(word.getBoundingClientRect().top),
+    );
     return {
+      lineCount: new Set(tops).size,
       pillWidth: element.getBoundingClientRect().width,
       nameClientWidth: name.getBoundingClientRect().width,
       nameScrollWidth: name.scrollWidth,
     };
   });
-  expect(dimensions.pillWidth).toBeGreaterThan(185);
-  expect(dimensions.nameScrollWidth).toBeLessThanOrEqual(
-    dimensions.nameClientWidth,
-  );
+  expect(layout.lineCount).toBe(words.length);
+  expect(layout.pillWidth).toBeLessThan(185);
+  expect(layout.nameScrollWidth).toBeLessThanOrEqual(layout.nameClientWidth);
 });
 
 test('pans the family tree viewport with mouse and touch drags', async ({
