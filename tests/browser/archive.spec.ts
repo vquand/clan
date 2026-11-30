@@ -1417,27 +1417,21 @@ test('language switching works and the reading size persists locally', async ({
   await expect(page.locator('html')).toHaveAttribute('data-app-ready', 'true');
   await expect(page.locator('html')).toHaveAttribute('lang', 'vi');
 
-  await expect(
-    page.locator('.language-control .preference-buttons'),
-  ).toBeVisible();
-  await expect(
-    page.locator('.language-control .preference-buttons button'),
-  ).toHaveCount(3);
-  await expect(page.locator('.language-control .language-flag')).toHaveCount(3);
-  await expect(
-    page.locator('.language-control .preference-select'),
-  ).toHaveCount(0);
-  await expect(
-    page.locator('.reading-control .preference-buttons'),
-  ).toBeVisible();
-  await expect(
-    page.locator('.reading-control .preference-buttons button'),
-  ).toHaveCount(3);
+  const language = page.getByLabel('Ngôn ngữ:');
+  const readingSize = page.getByLabel('Cỡ chữ:');
+  await expect(language).toHaveCount(1);
+  await expect(language.locator('option')).toHaveCount(3);
+  await expect(readingSize.locator('option')).toHaveCount(3);
+  // One line: both pickers sit side by side.
+  const [languageBox, sizeBox] = await Promise.all([
+    page.locator('.preference-picker').nth(0).boundingBox(),
+    page.locator('.preference-picker').nth(1).boundingBox(),
+  ]);
+  expect(Math.abs((languageBox?.y ?? 0) - (sizeBox?.y ?? 99))).toBeLessThan(4);
 
-  const english = page.getByRole('button', { name: 'English' });
-  await english.click();
-  await expect(english).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: 'Extra large text' }).click();
+  await language.selectOption('en');
+  await expect(page.getByLabel('Language:')).toHaveValue('en');
+  await page.getByLabel('Text size:').selectOption('extra-large');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.getByRole('tab', { name: 'Family tree' })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute(
@@ -1454,7 +1448,7 @@ test('language switching works and the reading size persists locally', async ({
     fullPage: true,
   });
 
-  await page.getByRole('button', { name: 'Français' }).click();
+  await page.getByLabel('Language:').selectOption('fr');
   await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
   await expect(page.getByRole('tab', { name: 'Calendrier' })).toBeVisible();
 

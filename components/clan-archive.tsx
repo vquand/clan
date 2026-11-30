@@ -412,6 +412,64 @@ function MemberLegend({
   );
 }
 
+const LANGUAGE_FLAGS: Record<Locale, string> = {
+  vi: '🇻🇳',
+  en: '🇬🇧',
+  fr: '🇫🇷',
+};
+const LANGUAGE_NAMES: Record<Locale, string> = {
+  vi: 'Tiếng Việt',
+  en: 'English',
+  fr: 'Français',
+};
+const READING_SIZE_OPTIONS = [
+  ['standard', 'A', 'readingStandard'],
+  ['large', 'A+', 'readingLarge'],
+  ['extra-large', 'A++', 'readingExtraLarge'],
+] as const;
+
+/**
+ * A compact "Label: [value]" control. The visible face is decorative; a
+ * transparent native <select> covers it, so tapping opens the system picker
+ * (the scrolling wheel on iOS).
+ */
+function PreferencePicker({
+  label,
+  face,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  face: React.ReactNode;
+  value: string;
+  options: { value: string; label: string }[];
+  onChange: (value: string) => void;
+}) {
+  return (
+    <label className="preference-picker">
+      <span className="preference-picker__label">{label}:</span>
+      <span className="preference-picker__control">
+        <span className="preference-picker__face" aria-hidden="true">
+          {face}
+          <ChevronDown aria-hidden="true" />
+        </span>
+        <select
+          className="preference-picker__select"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+        >
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </span>
+    </label>
+  );
+}
+
 function MemberName({ name }: { name: string }) {
   const words = name.trim().split(/\s+/).filter(Boolean);
   return (
@@ -2032,57 +2090,34 @@ export function ClanArchive({
         </div>
         <div className="header-tools">
           <div className="preference-controls">
-            <fieldset className="language-control">
-              <legend className="control-label">
-                {translate(locale, 'languageLabel')}
-              </legend>
-              <div className="preference-buttons">
-                {LOCALES.map((value) => (
-                  <button
-                    key={value}
-                    type="button"
-                    aria-label={
-                      value === 'vi'
-                        ? 'Tiếng Việt'
-                        : value === 'en'
-                          ? 'English'
-                          : 'Français'
-                    }
-                    aria-pressed={locale === value}
-                    onClick={() => setLocale(value)}
-                  >
-                    <span className="language-flag" aria-hidden="true">
-                      {value === 'vi' ? '🇻🇳' : value === 'en' ? '🇬🇧' : '🇫🇷'}
-                    </span>
-                    <span>{value.toUpperCase()}</span>
-                  </button>
-                ))}
-              </div>
-            </fieldset>
-            <fieldset className="reading-control">
-              <legend className="control-label">
-                {translate(locale, 'readingSizeLabel')}
-              </legend>
-              <div className="preference-buttons">
-                {(
-                  [
-                    ['standard', 'A', 'readingStandard'],
-                    ['large', 'A+', 'readingLarge'],
-                    ['extra-large', 'A++', 'readingExtraLarge'],
-                  ] as const
-                ).map(([value, shortLabel, labelKey]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    aria-label={translate(locale, labelKey)}
-                    aria-pressed={readingSize === value}
-                    onClick={() => setReadingSize(value)}
-                  >
-                    {shortLabel}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
+            <PreferencePicker
+              label={translate(locale, 'languageLabel')}
+              face={
+                <span className="language-flag">{LANGUAGE_FLAGS[locale]}</span>
+              }
+              value={locale}
+              onChange={(value) => setLocale(value as Locale)}
+              options={LOCALES.map((value) => ({
+                value,
+                label: `${LANGUAGE_FLAGS[value]} ${LANGUAGE_NAMES[value]}`,
+              }))}
+            />
+            <PreferencePicker
+              label={translate(locale, 'readingSizeLabel')}
+              face={
+                READING_SIZE_OPTIONS.find(
+                  ([value]) => value === readingSize,
+                )?.[1]
+              }
+              value={readingSize}
+              onChange={(value) => setReadingSize(value as ReadingSize)}
+              options={READING_SIZE_OPTIONS.map(
+                ([value, shortLabel, labelKey]) => ({
+                  value,
+                  label: `${shortLabel} · ${translate(locale, labelKey)}`,
+                }),
+              )}
+            />
           </div>
           <ThemeToggle locale={locale} />
         </div>
