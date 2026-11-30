@@ -61,6 +61,7 @@ void test('builds a valid all-day iCalendar feed with reminders', () => {
   assert.match(ics, /UID:member-death-anniversary:an-\d{4}-\d{2}-\d{2}@/);
   assert.match(ics, /SUMMARY:Giỗ Nguyễn Văn An/);
   assert.equal((ics.match(/BEGIN:VALARM/g) ?? []).length % 3, 0);
+  assert.match(ics, /DESCRIPTION:Giỗ Nguyễn Văn An diễn ra vào ngày mai/);
   assert.ok(ics.includes('TRIGGER:-PT63H'));
   assert.ok(ics.includes('TRIGGER:-PT15H'));
   assert.ok(ics.includes('TRIGGER:PT8H'));

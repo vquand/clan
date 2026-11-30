@@ -100,9 +100,9 @@ export function CalendarSubscribe({
         </Button>
       </div>
       {feed.status === 'error' && (
-        <p className="calendar-subscribe__error" role="alert">
+        <output className="calendar-subscribe__error">
           {translate(locale, 'calendarSubscribeError')}
-        </p>
+        </output>
       )}
     </div>
   );

@@ -148,10 +148,14 @@ export function buildIcsCalendar({
             `DESCRIPTION:${escapeIcsText(
               alarm.count === 0
                 ? translate(locale, 'notificationToday', { event: event.title })
-                : translate(locale, 'notificationInDays', {
-                    event: event.title,
-                    count: alarm.count,
-                  }),
+                : alarm.count === 1
+                  ? translate(locale, 'calendarAlarmTomorrow', {
+                      event: event.title,
+                    })
+                  : translate(locale, 'notificationInDays', {
+                      event: event.title,
+                      count: alarm.count,
+                    }),
             )}`,
             'END:VALARM',
           ]),

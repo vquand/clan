@@ -22,7 +22,6 @@ import {
   reindexSiblingOrders,
   validateParentGraph,
 } from './admin-validation.mjs';
-import { buildIcsCalendar } from '../lib/calendar-feed.ts';
 import { assembleClanData } from './clan-data.mjs';
 import {
   createClanHeadChangeEvent,
@@ -1235,6 +1234,9 @@ export function createApiHandler({
         }
         const lang = url.searchParams.get('lang');
         const locale = ['vi', 'en', 'fr'].includes(lang) ? lang : 'vi';
+        // Loaded on demand: the feed code is TypeScript, which older Node 22.x cannot import
+        // without a flag, and that must not stop the rest of the API from starting.
+        const { buildIcsCalendar } = await import('../lib/calendar-feed.ts');
         const body = buildIcsCalendar({
           members: data.members,
           events: data.events,

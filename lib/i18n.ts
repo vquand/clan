@@ -113,6 +113,7 @@ const vi = {
   footerNote: 'Thông tin lấy từ gia phả gia đình.',
   footerSampleNote:
     'Đây là dữ liệu mẫu. Hãy cấu hình dữ liệu riêng trước khi xuất bản.',
+  calendarAlarmTomorrow: '{event} diễn ra vào ngày mai',
   calendarSubscribe: 'Thêm vào Lịch iPhone',
   calendarSubscribeHint:
     'Đăng ký lịch họ để nhận nhắc giỗ và lễ trong ứng dụng Lịch.',
@@ -252,6 +253,7 @@ const en: Record<MessageKey, string> = {
   footerNote: 'From the family archive.',
   footerSampleNote:
     'This is sample data. Add your family records before publishing.',
+  calendarAlarmTomorrow: '{event} is tomorrow',
   calendarSubscribe: 'Add to iPhone Calendar',
   calendarSubscribeHint:
     'Subscribe to the clan calendar to get death-anniversary and ceremony reminders in the Calendar app.',
@@ -391,6 +393,7 @@ const fr: Record<MessageKey, string> = {
   footerNote: 'Informations tirées de l’archive familiale.',
   footerSampleNote:
     'Ceci est un exemple. Ajoutez vos données familiales avant de publier.',
+  calendarAlarmTomorrow: '{event} a lieu demain',
   calendarSubscribe: 'Ajouter au Calendrier iPhone',
   calendarSubscribeHint:
     'Abonnez-vous à l’agenda de la famille pour recevoir les rappels dans l’app Calendrier.',
