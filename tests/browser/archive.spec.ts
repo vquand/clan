@@ -11,7 +11,44 @@ async function serveSampleData(page: Page) {
   await page.route('**/api/admin/session', async (route) => {
     await route.fulfill({ json: { authenticated: false } });
   });
+  await page.route('**/api/calendar/link', async (route) => {
+    await route.fulfill({ json: { path: '/api/calendar/test-token.ics' } });
+  });
 }
+
+test('offers a webcal subscription link for the iOS Calendar app', async ({
+  page,
+}) => {
+  await serveSampleData(page);
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('data-app-ready', 'true');
+  const subscribe = page.getByRole('link', { name: 'Thêm vào Lịch iPhone' });
+  await expect(subscribe).toBeVisible();
+  const href = await subscribe.getAttribute('href');
+  expect(href).toMatch(
+    /^webcal:\/\/[^/]+\/api\/calendar\/test-token\.ics\?lang=vi/,
+  );
+  await expect(
+    page.getByRole('button', { name: 'Sao chép liên kết lịch' }),
+  ).toBeEnabled();
+});
+
+test('moves the tab bar to the bottom on iPhone', async ({ browser }) => {
+  const context = await browser.newContext({
+    viewport: { width: 393, height: 852 },
+    userAgent:
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+  });
+  const page = await context.newPage();
+  await serveSampleData(page);
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('data-app-ready', 'true');
+  await expect(page.locator('html')).toHaveAttribute('data-platform', 'iphone');
+  const nav = await page.locator('.main-nav').boundingBox();
+  expect(nav).not.toBeNull();
+  expect(Math.round((nav?.y ?? 0) + (nav?.height ?? 0))).toBe(852);
+  await context.close();
+});
 
 test('shows life status text only when it carries useful information', async ({
   page,

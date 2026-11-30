@@ -113,6 +113,12 @@ const vi = {
   footerNote: 'Thông tin lấy từ gia phả gia đình.',
   footerSampleNote:
     'Đây là dữ liệu mẫu. Hãy cấu hình dữ liệu riêng trước khi xuất bản.',
+  calendarSubscribe: 'Thêm vào Lịch iPhone',
+  calendarSubscribeHint:
+    'Đăng ký lịch họ để nhận nhắc giỗ và lễ trong ứng dụng Lịch.',
+  calendarSubscribeCopy: 'Sao chép liên kết lịch',
+  calendarSubscribeCopied: 'Đã sao chép liên kết',
+  calendarSubscribeError: 'Chưa tạo được liên kết lịch. Hãy thử lại.',
   notificationTitle: 'Nhắc lịch gia đình',
   notificationDescription: 'Nhắc các sự kiện trong vòng 3 ngày tới.',
   notificationEnable: 'Bật nhắc lịch',
@@ -246,6 +252,12 @@ const en: Record<MessageKey, string> = {
   footerNote: 'From the family archive.',
   footerSampleNote:
     'This is sample data. Add your family records before publishing.',
+  calendarSubscribe: 'Add to iPhone Calendar',
+  calendarSubscribeHint:
+    'Subscribe to the clan calendar to get death-anniversary and ceremony reminders in the Calendar app.',
+  calendarSubscribeCopy: 'Copy calendar link',
+  calendarSubscribeCopied: 'Link copied',
+  calendarSubscribeError: 'Could not create the calendar link. Try again.',
   notificationTitle: 'Family event reminder',
   notificationDescription: 'Get reminders for events happening within 3 days.',
   notificationEnable: 'Enable event reminders',
@@ -379,6 +391,13 @@ const fr: Record<MessageKey, string> = {
   footerNote: 'Informations tirées de l’archive familiale.',
   footerSampleNote:
     'Ceci est un exemple. Ajoutez vos données familiales avant de publier.',
+  calendarSubscribe: 'Ajouter au Calendrier iPhone',
+  calendarSubscribeHint:
+    'Abonnez-vous à l’agenda de la famille pour recevoir les rappels dans l’app Calendrier.',
+  calendarSubscribeCopy: 'Copier le lien du calendrier',
+  calendarSubscribeCopied: 'Lien copié',
+  calendarSubscribeError:
+    'Impossible de créer le lien du calendrier. Réessayez.',
   notificationTitle: 'Rappel de l’agenda familial',
   notificationDescription:
     'Recevez un rappel des événements dans les 3 prochains jours.',

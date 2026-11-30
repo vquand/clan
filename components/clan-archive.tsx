@@ -31,6 +31,7 @@ import type {
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { CalendarTypeIcon } from '@/components/calendar-type-icon';
+import { CalendarSubscribe } from '@/components/calendar-subscribe';
 import { ClanEventIcon } from '@/components/clan-event-icon';
 import { EventNotificationSettings } from '@/components/event-notification-settings';
 import { Badge } from '@/components/ui/badge';
@@ -443,7 +444,7 @@ function MemberCard({
       <MemberAvatar member={member} />
       <span className="member-card__body">
         <span className="member-card__topline">
-          <MemberName name={member.fullName} />
+          <strong>{member.fullName}</strong>
           <ChevronRight aria-hidden="true" />
         </span>
         <span className="member-card__meta">
@@ -1773,7 +1774,7 @@ function MemberDetail({
                 <div key={person.id}>
                   <MemberAvatar member={person} small />
                   <span>
-                    <MemberName name={person.fullName} />
+                    <strong>{person.fullName}</strong>
                     <small>
                       {describeRelationship(member, person, members, locale)}
                     </small>
@@ -2162,6 +2163,14 @@ export function ClanArchive({
                     },
                     onDelete: (event) => void removeEvent(event),
                   }
+                : undefined
+            }
+          />
+          <CalendarSubscribe
+            locale={locale}
+            calendarName={
+              clanDisplayName
+                ? translate(locale, 'clanTitle', { name: clanDisplayName })
                 : undefined
             }
           />

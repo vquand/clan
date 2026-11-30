@@ -753,9 +753,8 @@
 }
 .member-card__topline {
   display: flex;
-  align-items: flex-start;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 1rem;
   font-family: Georgia, serif;
   font-size: 1.2rem;
 }
@@ -995,16 +994,15 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.member-name {
+.person-pill .member-name {
   display: flex;
   min-width: 0;
   flex-direction: column;
   font-family: Georgia, serif;
   line-height: 1.2;
 }
-.member-name__word {
+.person-pill .member-name__word {
   display: block;
-  overflow-wrap: anywhere;
 }
 .union-mark {
   display: grid;
@@ -1749,11 +1747,37 @@
   display: flex;
   flex-direction: column;
 }
-.relationships .member-name {
-  font-size: 1rem;
+.relationships strong {
+  font-family: Georgia, serif;
 }
 .relationships small {
   color: var(--muted-foreground);
+}
+
+.calendar-subscribe {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0 0 2rem;
+  padding: 1rem;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+}
+.calendar-subscribe p {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.9rem;
+}
+.calendar-subscribe__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.calendar-subscribe__actions > * {
+  min-height: 2.75rem;
+}
+.calendar-subscribe p.calendar-subscribe__error {
+  color: var(--destructive);
 }
 
 .site-footer {
@@ -2452,14 +2476,10 @@ body {
   }
   .member-card {
     gap: 0.75rem;
-    min-height: 0;
     padding: 0.75rem;
   }
   .member-card__topline {
     font-size: 1.1rem;
-  }
-  .member-card__bottom {
-    margin-top: 0.5rem;
   }
   .tree-scroll {
     padding: 1.25rem 0.5rem 1.5rem;
@@ -2494,6 +2514,54 @@ body {
   .member-sheet__content {
     padding: 0 1rem calc(2rem + env(safe-area-inset-bottom));
   }
+}
+
+/* iPhone: bottom tab bar, like native iOS apps (data-platform set by an inline script in app/layout.tsx) */
+html[data-platform='iphone'] .site-footer {
+  padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+}
+html[data-platform='iphone'] .main-nav {
+  position: fixed;
+  z-index: 40;
+  top: auto;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  gap: 0;
+  padding: 0.35rem 0.25rem calc(0.35rem + env(safe-area-inset-bottom));
+  background: color-mix(in oklch, var(--card) 88%, transparent);
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  box-shadow: 0 -6px 24px oklch(0.3 0.04 45 / 0.08);
+  backdrop-filter: blur(16px) saturate(1.6);
+  -webkit-backdrop-filter: blur(16px) saturate(1.6);
+}
+html[data-platform='iphone'] .main-nav [data-slot='tabs-trigger'] {
+  min-height: 3rem;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.3rem 0.2rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.1;
+}
+html[data-platform='iphone'] .main-nav [data-slot='tabs-trigger'] svg {
+  width: 1.4rem;
+  height: 1.4rem;
+}
+html[data-platform='iphone'] .main-nav [data-active] {
+  color: var(--primary);
+  background: color-mix(in oklch, var(--primary) 10%, transparent);
+  box-shadow: none;
+}
+html.dark[data-platform='iphone'] .main-nav [data-active] {
+  color: var(--accent);
+  background: color-mix(in oklch, var(--accent) 14%, transparent);
 }
 
 @media (min-width: 581px) {

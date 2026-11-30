@@ -46,7 +46,15 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="vi" data-reading-size="standard">
+    <html lang="vi" data-reading-size="standard" suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "if(/iPhone|iPod/.test(navigator.userAgent))document.documentElement.dataset.platform='iphone'",
+          }}
+        />
+      </head>
       <body>
         <PwaRegister />
         {children}
