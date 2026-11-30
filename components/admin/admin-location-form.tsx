@@ -49,7 +49,9 @@ export function AdminLocationForm({
             id="location-name"
             required
             value={form.name}
-            onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
+            onChange={(event) =>
+              setForm((current) => ({ ...current, name: event.target.value }))
+            }
           />
         </div>
         <div className="admin-field admin-field--wide">
@@ -58,7 +60,10 @@ export function AdminLocationForm({
             id="location-address"
             value={form.address}
             onChange={(event) =>
-              setForm((current) => ({ ...current, address: event.target.value }))
+              setForm((current) => ({
+                ...current,
+                address: event.target.value,
+              }))
             }
           />
         </div>
@@ -70,13 +75,21 @@ export function AdminLocationForm({
             placeholder="https://maps.google.com/..."
             value={form.googleMapUrl}
             onChange={(event) =>
-              setForm((current) => ({ ...current, googleMapUrl: event.target.value }))
+              setForm((current) => ({
+                ...current,
+                googleMapUrl: event.target.value,
+              }))
             }
           />
         </div>
       </div>
       <div className="admin-form-actions">
-        <Button type="button" variant="outline" onClick={onCancel} disabled={pending}>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={onCancel}
+          disabled={pending}
+        >
           Cancel
         </Button>
         <Button type="submit" disabled={pending}>

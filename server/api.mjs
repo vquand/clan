@@ -28,6 +28,9 @@ import {
   resolveClanHeadChange,
 } from './clan-head.mjs';
 
+const CALENDAR_TOKEN_SUBJECT = 'calendar';
+const CALENDAR_TOKEN_TTL_SECONDS = 60 * 60 * 24 * 365 * 10;
+
 function sendJson(response, status, payload, requestOrigin, extraHeaders = {}) {
   const headers = {
     'content-type': 'application/json; charset=utf-8',
@@ -1178,6 +1181,78 @@ export function createApiHandler({
 
       if (request.method === 'GET' && url.pathname === '/health') {
         sendJson(response, 200, { status: 'ok' }, requestOrigin);
+        return;
+      }
+
+      if (request.method === 'GET' && url.pathname === '/api/calendar/link') {
+        requestClanReader(request, env);
+        const config = getGuestConfig(env);
+        const token = createSessionToken(
+          CALENDAR_TOKEN_SUBJECT,
+          config.sessionSecret,
+          {
+            ttlSeconds: CALENDAR_TOKEN_TTL_SECONDS,
+          },
+        );
+        sendJson(
+          response,
+          200,
+          { path: `/api/calendar/${token}.ics` },
+          requestOrigin,
+        );
+        return;
+      }
+
+      const calendarMatch = url.pathname.match(
+        /^\/api\/calendar\/([A-Za-z0-9_.-]+)\.ics$/,
+      );
+      if (calendarMatch && request.method === 'GET') {
+        // Calendar apps cannot send login cookies, so the URL itself carries a signed token.
+        const config = getGuestConfig(env);
+        if (
+          !config ||
+          verifySessionToken(calendarMatch[1], config.sessionSecret) !==
+            CALENDAR_TOKEN_SUBJECT
+        ) {
+          sendJson(
+            response,
+            404,
+            errorPayload('NOT_FOUND', 'Not found'),
+            requestOrigin,
+          );
+          return;
+        }
+        const data = database ? await getClanData(database) : demoData;
+        if (!data) {
+          sendJson(
+            response,
+            404,
+            errorPayload('NOT_FOUND', 'Not found'),
+            requestOrigin,
+          );
+          return;
+        }
+        const lang = url.searchParams.get('lang');
+        const locale = ['vi', 'en', 'fr'].includes(lang) ? lang : 'vi';
+        // Loaded on demand: the feed code is TypeScript, which older Node 22.x cannot import
+        // without a flag, and that must not stop the rest of the API from starting.
+        const { buildIcsCalendar } = await import('../lib/calendar-feed.ts');
+        const body = buildIcsCalendar({
+          members: data.members,
+          events: data.events,
+          locale,
+          calendarName:
+            url.searchParams.get('name')?.trim().slice(0, 80) ||
+            (env.CLAN_DISPLAY_NAME?.trim()
+              ? `Họ ${env.CLAN_DISPLAY_NAME.trim()}`
+              : 'Gia phả dòng họ'),
+        });
+        response.writeHead(200, {
+          'content-type': 'text/calendar; charset=utf-8',
+          'content-disposition': 'inline; filename="clan-calendar.ics"',
+          'cache-control': 'private, max-age=3600',
+        });
+        response.end(body);
         return;
       }
 

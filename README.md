@@ -28,6 +28,12 @@ For frontend hot reload, also run `npm run dev` and open its printed address. Vi
 
 For a standalone, read-only sample frontend, run `CLAN_DEMO=true npm run dev`. `npm run start:api` retains the old Node demo API for compatibility tests; production uses `server/worker.mjs` and D1.
 
+## Calendar subscription (iOS Calendar)
+
+The Calendar tab has an "Add to iPhone Calendar" button. It opens a `webcal://` link that iOS turns into a subscribed calendar, so every death anniversary and clan event appears in the built-in Calendar app with alerts (3 days before at 09:00, the day before at 09:00, and the day itself at 08:00). The feed covers one year back and three years ahead, includes lunar dates converted to solar dates, and refreshes about every 12 hours.
+
+Calendar apps cannot send login cookies, so the link carries a signed token: `GET /api/calendar/link` (guest login required) returns `/api/calendar/<token>.ics`. Anyone holding the link can read the calendar, so share it only with family. Changing `GUEST_PASSWORD` invalidates every issued link. Pass `?lang=vi|en|fr` to change the feed language.
+
 ## Privacy and data
 
 The repository contains fictional samples only. Guests enter `GUEST_PASSWORD` (at least eight characters) and receive a 30-day HttpOnly cookie. Admins use `ADMIN_USERNAME` and `ADMIN_PASSWORD`, with an eight-hour signed session. Configure a separate random `ADMIN_SESSION_SECRET` in production. Missing guest configuration fails closed.

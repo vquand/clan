@@ -1,6 +1,12 @@
 'use client';
 
-import { ArrowDown, ArrowUp, GripVertical, ListOrdered, Save } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  GripVertical,
+  ListOrdered,
+  Save,
+} from 'lucide-react';
 import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -25,8 +31,7 @@ export function AdminSiblingOrder({
   pending = false,
   headingId = 'member-sibling-order',
   title = 'Sibling order',
-  description =
-    'Oldest to youngest. This is the left-to-right order in the family tree.',
+  description = 'Oldest to youngest. This is the left-to-right order in the family tree.',
 }: AdminSiblingOrderProps) {
   const membersById = new Map(members.map((member) => [member.id, member]));
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
@@ -51,10 +56,7 @@ export function AdminSiblingOrder({
   }
 
   return (
-    <section
-      className="admin-sibling-order"
-      aria-labelledby={headingId}
-    >
+    <section className="admin-sibling-order" aria-labelledby={headingId}>
       <div className="admin-sibling-order-heading">
         <div>
           <p id={headingId} className="admin-sibling-order-title">

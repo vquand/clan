@@ -51,7 +51,7 @@ test('member lunar anniversary appears in the calendar and reminders without a m
     `Giỗ ${ancestor.fullName}`,
   );
   await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
-  await page.getByRole('button', { name: 'English', exact: true }).click();
+  await page.getByLabel('Ngôn ngữ:').selectOption('en');
   await expect(page.locator('.event-card')).toContainText(
     `Death anniversary of ${ancestor.fullName}`,
   );

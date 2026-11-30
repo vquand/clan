@@ -11,7 +11,44 @@ async function serveSampleData(page: Page) {
   await page.route('**/api/admin/session', async (route) => {
     await route.fulfill({ json: { authenticated: false } });
   });
+  await page.route('**/api/calendar/link', async (route) => {
+    await route.fulfill({ json: { path: '/api/calendar/test-token.ics' } });
+  });
 }
+
+test('offers a webcal subscription link for the iOS Calendar app', async ({
+  page,
+}) => {
+  await serveSampleData(page);
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('data-app-ready', 'true');
+  const subscribe = page.getByRole('link', { name: 'Thêm vào Lịch iPhone' });
+  await expect(subscribe).toBeVisible();
+  const href = await subscribe.getAttribute('href');
+  expect(href).toMatch(
+    /^webcal:\/\/[^/]+\/api\/calendar\/test-token\.ics\?lang=vi/,
+  );
+  await expect(
+    page.getByRole('button', { name: 'Sao chép liên kết lịch' }),
+  ).toBeEnabled();
+});
+
+test('moves the tab bar to the bottom on iPhone', async ({ browser }) => {
+  const context = await browser.newContext({
+    viewport: { width: 393, height: 852 },
+    userAgent:
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+  });
+  const page = await context.newPage();
+  await serveSampleData(page);
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('data-app-ready', 'true');
+  await expect(page.locator('html')).toHaveAttribute('data-platform', 'iphone');
+  const nav = await page.locator('.main-nav').boundingBox();
+  expect(nav).not.toBeNull();
+  expect(Math.round((nav?.y ?? 0) + (nav?.height ?? 0))).toBe(852);
+  await context.close();
+});
 
 test('shows life status text only when it carries useful information', async ({
   page,
@@ -1203,7 +1240,7 @@ test('admin can drag sibling order in the main tree and save it', async ({
   expect(lastOrder[0]).toBe(memberIdByName.get(namesBefore.at(-1)!));
 });
 
-test('widens tree people pills to display complete Vietnamese names', async ({
+test('stacks each word of a tree name on its own line without clipping', async ({
   page,
 }) => {
   const longName = 'Đỗ Văn Tiền Nguyễn Thị Minh Khánh';
@@ -1244,19 +1281,23 @@ test('widens tree people pills to display complete Vietnamese names', async ({
     .filter({ hasText: longName });
   await expect(longNamePill).toBeVisible();
   await expect(longNamePill.locator('strong')).toHaveText(longName);
-  const dimensions = await longNamePill.evaluate((element) => {
+  const words = longName.split(' ');
+  const layout = await longNamePill.evaluate((element) => {
     const name = element.querySelector('strong');
     if (!name) throw new Error('Missing member name');
+    const tops = [...name.querySelectorAll('.member-name__word')].map((word) =>
+      Math.round(word.getBoundingClientRect().top),
+    );
     return {
+      lineCount: new Set(tops).size,
       pillWidth: element.getBoundingClientRect().width,
       nameClientWidth: name.getBoundingClientRect().width,
       nameScrollWidth: name.scrollWidth,
     };
   });
-  expect(dimensions.pillWidth).toBeGreaterThan(185);
-  expect(dimensions.nameScrollWidth).toBeLessThanOrEqual(
-    dimensions.nameClientWidth,
-  );
+  expect(layout.lineCount).toBe(words.length);
+  expect(layout.pillWidth).toBeLessThan(185);
+  expect(layout.nameScrollWidth).toBeLessThanOrEqual(layout.nameClientWidth);
 });
 
 test('pans the family tree viewport with mouse and touch drags', async ({
@@ -1376,27 +1417,21 @@ test('language switching works and the reading size persists locally', async ({
   await expect(page.locator('html')).toHaveAttribute('data-app-ready', 'true');
   await expect(page.locator('html')).toHaveAttribute('lang', 'vi');
 
-  await expect(
-    page.locator('.language-control .preference-buttons'),
-  ).toBeVisible();
-  await expect(
-    page.locator('.language-control .preference-buttons button'),
-  ).toHaveCount(3);
-  await expect(page.locator('.language-control .language-flag')).toHaveCount(3);
-  await expect(
-    page.locator('.language-control .preference-select'),
-  ).toHaveCount(0);
-  await expect(
-    page.locator('.reading-control .preference-buttons'),
-  ).toBeVisible();
-  await expect(
-    page.locator('.reading-control .preference-buttons button'),
-  ).toHaveCount(3);
+  const language = page.getByLabel('Ngôn ngữ:');
+  const readingSize = page.getByLabel('Cỡ chữ:');
+  await expect(language).toHaveCount(1);
+  await expect(language.locator('option')).toHaveCount(3);
+  await expect(readingSize.locator('option')).toHaveCount(3);
+  // One line: both pickers sit side by side.
+  const [languageBox, sizeBox] = await Promise.all([
+    page.locator('.preference-picker').nth(0).boundingBox(),
+    page.locator('.preference-picker').nth(1).boundingBox(),
+  ]);
+  expect(Math.abs((languageBox?.y ?? 0) - (sizeBox?.y ?? 99))).toBeLessThan(4);
 
-  const english = page.getByRole('button', { name: 'English' });
-  await english.click();
-  await expect(english).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: 'Extra large text' }).click();
+  await language.selectOption('en');
+  await expect(page.getByLabel('Language:')).toHaveValue('en');
+  await page.getByLabel('Text size:').selectOption('extra-large');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.getByRole('tab', { name: 'Family tree' })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute(
@@ -1413,7 +1448,7 @@ test('language switching works and the reading size persists locally', async ({
     fullPage: true,
   });
 
-  await page.getByRole('button', { name: 'Français' }).click();
+  await page.getByLabel('Language:').selectOption('fr');
   await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
   await expect(page.getByRole('tab', { name: 'Calendrier' })).toBeVisible();
 
