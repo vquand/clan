@@ -126,6 +126,17 @@ function DataLoadState({
   );
 }
 
+/** Drops the offline copy first, so signing out offline still clears this device. */
+async function signOut(logout: () => Promise<unknown>) {
+  clearCachedClanData();
+  try {
+    await logout();
+  } catch (error) {
+    // Offline: the server session ends when it expires; the local records are already gone.
+    console.warn('Sign-out request failed', error);
+  }
+}
+
 export function ClanDataLoader({
   clanDisplayName,
   sampleData,
@@ -313,8 +324,7 @@ export function ClanDataLoader({
         onLocaleChange={setLocale}
         onNavigate={(path) => navigate(path)}
         onSignOut={async () => {
-          await logoutAdmin();
-          clearCachedClanData();
+          await signOut(logoutAdmin);
           navigate('/');
         }}
       />
@@ -339,8 +349,7 @@ export function ClanDataLoader({
         }
         onOpenRootSpace={isRoot ? openRootSpace : undefined}
         onSignOut={async () => {
-          await (isRoot ? logoutAdmin() : logoutGuest());
-          clearCachedClanData();
+          await signOut(isRoot ? logoutAdmin : logoutGuest);
           setState({ status: 'locked' });
         }}
       />
@@ -381,8 +390,7 @@ export function ClanDataLoader({
         reload();
       }}
       onSignOut={async () => {
-        await logoutGuest();
-        clearCachedClanData();
+        await signOut(logoutGuest);
         window.history.replaceState(null, '', '/');
         setState({ status: 'locked' });
       }}

@@ -2553,7 +2553,7 @@ html.dark[data-platform='ios'] .main-nav [data-active] {
   }
 }
 
-/* Root space: clan picker, account form and clan checkboxes. */
+/* Archive clan picker, and the root space's rename form and clan checkboxes. */
 .clan-picker__face {
   max-width: 9rem;
   overflow: hidden;

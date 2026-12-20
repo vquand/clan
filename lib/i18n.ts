@@ -21,6 +21,8 @@ const vi = {
   rootChildrenOf: 'Con của {names}',
   rootNoSiblingGroups: 'Chưa có gia đình nào có từ hai con trở lên.',
   rootNoEvents: 'Chưa có sự kiện nào.',
+  rootNoLocations: 'Chưa có địa điểm nào.',
+  colPlaceName: 'Tên địa điểm',
   colEventTitle: 'Tên sự kiện',
   colEventType: 'Loại',
   colEventDate: 'Ngày',
@@ -65,7 +67,7 @@ const vi = {
   rootAccountPassword: 'Mật khẩu',
   rootAccountNewPassword: 'Mật khẩu mới (để trống nếu giữ nguyên)',
   rootPasswordHint:
-    'Ít nhất 8 ký tự và không trùng với tài khoản khác. Đổi mật khẩu sẽ đăng xuất tài khoản trên mọi thiết bị.',
+    'Ít nhất 8 ký tự, không trùng với tài khoản khác hay mật khẩu gia đình. Đổi mật khẩu sẽ đăng xuất tài khoản trên mọi thiết bị.',
   rootAccountClans: 'Được xem các dòng họ',
   rootAccountNoClans: 'Chưa được xem dòng họ nào',
   rootDeleteAccountConfirm:
@@ -216,6 +218,8 @@ const en: Record<MessageKey, string> = {
   rootChildrenOf: 'Children of {names}',
   rootNoSiblingGroups: 'No family has two or more children yet.',
   rootNoEvents: 'No events yet.',
+  rootNoLocations: 'No locations yet.',
+  colPlaceName: 'Place',
   colEventTitle: 'Event',
   colEventType: 'Type',
   colEventDate: 'Date',
@@ -260,7 +264,7 @@ const en: Record<MessageKey, string> = {
   rootAccountPassword: 'Password',
   rootAccountNewPassword: 'New password (leave blank to keep)',
   rootPasswordHint:
-    'At least 8 characters and different from every other account. A new password signs the account out everywhere.',
+    'At least 8 characters, different from every other account and from the family password. A new password signs the account out everywhere.',
   rootAccountClans: 'Can open these clans',
   rootAccountNoClans: 'No clans assigned',
   rootDeleteAccountConfirm:
@@ -408,6 +412,8 @@ const fr: Record<MessageKey, string> = {
   rootChildrenOf: 'Enfants de {names}',
   rootNoSiblingGroups: 'Aucune famille n’a encore deux enfants ou plus.',
   rootNoEvents: 'Aucun événement pour le moment.',
+  rootNoLocations: 'Aucun lieu pour le moment.',
+  colPlaceName: 'Lieu',
   colEventTitle: 'Événement',
   colEventType: 'Type',
   colEventDate: 'Date',
@@ -452,7 +458,7 @@ const fr: Record<MessageKey, string> = {
   rootAccountPassword: 'Mot de passe',
   rootAccountNewPassword: 'Nouveau mot de passe (laisser vide pour conserver)',
   rootPasswordHint:
-    'Au moins 8 caractères, différent de tous les autres comptes. Un nouveau mot de passe déconnecte le compte partout.',
+    'Au moins 8 caractères, différent des autres comptes et du mot de passe familial. Un nouveau mot de passe déconnecte le compte partout.',
   rootAccountClans: 'Clans accessibles',
   rootAccountNoClans: 'Aucun clan attribué',
   rootDeleteAccountConfirm:

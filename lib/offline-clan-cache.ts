@@ -32,7 +32,7 @@ export function writeCachedClanData(
   }
 }
 
-/** Signing out removes the offline copy, so the device shows no records until the next sign-in. */
+/** Signing out or losing access removes the offline copy, so the device shows no records until the next sign-in. */
 export function clearCachedClanData(
   storage: StringStorage | null = getBrowserStorage(),
 ) {
