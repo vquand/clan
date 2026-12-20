@@ -1,4 +1,4 @@
-import { createHmac, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 
 import {
   ADMIN_SESSION_COOKIE,
@@ -100,6 +100,15 @@ export function hasRootSession(request, env) {
   return verifySessionToken(token, config.sessionSecret) === config.username;
 }
 
+/** Clans with fewer than two members are not shown to readers yet; root edits them in the root space. */
+async function readableClans(database, clans) {
+  const rows = await database`
+    SELECT clan_id FROM members GROUP BY clan_id HAVING count(*) >= 2
+  `;
+  const ready = new Set(rows.map((row) => String(row.clan_id)));
+  return clans.filter((clan) => ready.has(clan.id));
+}
+
 /**
  * Who is asking, and which clans they may read. Root reads every clan.
  * An account reads the clans root assigned to it. The legacy shared guest
@@ -110,7 +119,9 @@ export async function resolveViewer(request, env, database) {
     return {
       role: 'root',
       name: null,
-      clans: database ? await listClans(database) : null,
+      clans: database
+        ? await readableClans(database, await listClans(database))
+        : null,
     };
   }
   const token = getCookie(
@@ -135,7 +146,10 @@ export async function resolveViewer(request, env, database) {
         role: 'account',
         accountId: String(account.id),
         name: account.name,
-        clans: await accountClans(database, String(account.id)),
+        clans: await readableClans(
+          database,
+          await accountClans(database, String(account.id)),
+        ),
       };
     }
   }
@@ -146,7 +160,11 @@ export async function resolveViewer(request, env, database) {
     verifySessionToken(token, guestConfig.sessionSecret) === 'guest'
   ) {
     if (!database) return { role: 'guest', name: null, clans: null };
-    return { role: 'guest', name: null, clans: await guestClans(database) };
+    return {
+      role: 'guest',
+      name: null,
+      clans: await readableClans(database, await guestClans(database)),
+    };
   }
   return null;
 }
@@ -459,4 +477,48 @@ export async function deleteAccount(database, id) {
     await database`DELETE FROM accounts WHERE id = ${id} RETURNING id`;
   if (result.length === 0)
     throw httpError(404, 'NOT_FOUND', 'Account not found');
+}
+
+// The root API key: one for the whole site, for agents acting as root on clans and members.
+
+const API_KEY_PREFIX = 'clan_';
+
+// Keys carry 256 random bits, so a plain SHA-256 is enough to store them.
+function apiKeyHash(key) {
+  return createHash('sha256').update(key).digest('hex');
+}
+
+/** `{ createdAt }` of the current key, or `{ createdAt: null }` when there is none. */
+export async function getApiKeyStatus(database) {
+  const [row] =
+    await database`SELECT created_at FROM root_api_key WHERE id = 1`;
+  return { createdAt: row ? String(row.created_at) : null };
+}
+
+/** Makes a new key, replacing any old one. Returns it once, in `key`. */
+export async function createApiKey(database) {
+  const key = API_KEY_PREFIX + randomBytes(32).toString('base64url');
+  await database`
+    INSERT INTO root_api_key (id, key_hash) VALUES (1, ${apiKeyHash(key)})
+    ON CONFLICT (id) DO UPDATE
+    SET key_hash = excluded.key_hash, created_at = CURRENT_TIMESTAMP
+  `;
+  return { ...(await getApiKeyStatus(database)), key };
+}
+
+export async function deleteApiKey(database) {
+  await database`DELETE FROM root_api_key`;
+}
+
+/** Throws 401 unless the request carries the root API key as `Bearer clan_…`. */
+export async function requestApiKey(request, database) {
+  const match = /^Bearer\s+(\S+)$/i.exec(request.headers.authorization ?? '');
+  const key = match?.[1];
+  const rows =
+    database && key?.startsWith(API_KEY_PREFIX)
+      ? await database`SELECT id FROM root_api_key WHERE key_hash = ${apiKeyHash(key)}`
+      : [];
+  if (rows.length === 0) {
+    throw httpError(401, 'UNAUTHENTICATED', 'A valid API key is required');
+  }
 }

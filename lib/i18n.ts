@@ -28,6 +28,8 @@ const vi = {
   colEventDate: 'Ngày',
   colAddress: 'Địa chỉ',
   rootViewArchive: 'Xem gia phả',
+  rootViewArchiveNeedsMembers:
+    'Gia phả hiện ra khi dòng họ có ít nhất 2 thành viên.',
   rootBackToSpace: 'Về không gian root',
   rootSearchMembers: 'Tìm theo tên',
   rootSearchClans: 'Tìm dòng họ',
@@ -73,6 +75,21 @@ const vi = {
   rootDeleteAccountConfirm:
     'Xóa tài khoản {name}? Tài khoản này sẽ bị đăng xuất ngay.',
   rootNoAccounts: 'Chưa có tài khoản nào.',
+  rootKeys: 'Khóa API',
+  rootAddKey: 'Tạo khóa',
+  rootRegenerateKey: 'Tạo khóa mới',
+  rootRegenerateKeyConfirm:
+    'Tạo khóa mới? Khóa hiện tại sẽ ngừng hoạt động ngay.',
+  rootRevokeKey: 'Thu hồi',
+  rootKeyCreatedOn: 'Khóa hiện tại được tạo ngày {date}.',
+  rootNoKeys: 'Chưa có khóa API.',
+  rootKeyOnce:
+    'Sao chép khóa này ngay: khóa chỉ hiện một lần. Khóa quản lý được mọi dòng họ. Đưa khóa cho trợ lý AI cùng tài liệu docs/api.md.',
+  rootKeyCopy: 'Sao chép',
+  rootKeyCopied: 'Đã chép',
+  rootDone: 'Xong',
+  rootDeleteKeyConfirm:
+    'Thu hồi khóa API? Trợ lý dùng khóa này sẽ mất quyền ngay.',
   noClanAccess: 'Tài khoản này chưa được cấp quyền xem dòng họ nào.',
   requestFailed: 'Chưa thực hiện được. Vui lòng thử lại.',
   rootClanNameTaken: 'Đã có dòng họ trùng tên.',
@@ -225,6 +242,8 @@ const en: Record<MessageKey, string> = {
   colEventDate: 'Date',
   colAddress: 'Address',
   rootViewArchive: 'View archive',
+  rootViewArchiveNeedsMembers:
+    'The archive opens once the clan has at least 2 members.',
   rootBackToSpace: 'Back to root space',
   rootSearchMembers: 'Search by name',
   rootSearchClans: 'Search clans',
@@ -270,6 +289,21 @@ const en: Record<MessageKey, string> = {
   rootDeleteAccountConfirm:
     'Delete the account {name}? It is signed out immediately.',
   rootNoAccounts: 'No accounts yet.',
+  rootKeys: 'API keys',
+  rootAddKey: 'Create key',
+  rootRegenerateKey: 'New key',
+  rootRegenerateKeyConfirm:
+    'Create a new key? The current key stops working at once.',
+  rootRevokeKey: 'Revoke',
+  rootKeyCreatedOn: 'The current key was created on {date}.',
+  rootNoKeys: 'No API key yet.',
+  rootKeyOnce:
+    'Copy this key now: it is shown only once. It can manage every clan. Give it to the AI agent with docs/api.md.',
+  rootKeyCopy: 'Copy',
+  rootKeyCopied: 'Copied',
+  rootDone: 'Done',
+  rootDeleteKeyConfirm:
+    'Revoke the API key? Agents using it lose access at once.',
   noClanAccess: 'This account has not been given access to any clan yet.',
   requestFailed: 'The request failed. Please try again.',
   rootClanNameTaken: 'A clan with that name already exists.',
@@ -419,6 +453,8 @@ const fr: Record<MessageKey, string> = {
   colEventDate: 'Date',
   colAddress: 'Adresse',
   rootViewArchive: 'Voir les archives',
+  rootViewArchiveNeedsMembers:
+    "Les archives s'ouvrent dès que le clan compte au moins 2 membres.",
   rootBackToSpace: 'Retour à l’espace root',
   rootSearchMembers: 'Rechercher par nom',
   rootSearchClans: 'Rechercher un clan',
@@ -464,6 +500,21 @@ const fr: Record<MessageKey, string> = {
   rootDeleteAccountConfirm:
     'Supprimer le compte {name} ? Il est déconnecté immédiatement.',
   rootNoAccounts: 'Aucun compte pour le moment.',
+  rootKeys: 'Clés API',
+  rootAddKey: 'Créer une clé',
+  rootRegenerateKey: 'Nouvelle clé',
+  rootRegenerateKeyConfirm:
+    'Créer une nouvelle clé ? La clé actuelle cesse aussitôt de fonctionner.',
+  rootRevokeKey: 'Révoquer',
+  rootKeyCreatedOn: 'La clé actuelle a été créée le {date}.',
+  rootNoKeys: 'Aucune clé API pour le moment.',
+  rootKeyOnce:
+    "Copiez cette clé maintenant : elle ne s'affiche qu'une fois. Elle peut gérer tous les clans. Donnez-la à l'agent IA avec docs/api.md.",
+  rootKeyCopy: 'Copier',
+  rootKeyCopied: 'Copiée',
+  rootDone: 'Terminé',
+  rootDeleteKeyConfirm:
+    "Révoquer la clé API ? Les agents qui l'utilisent perdent l'accès aussitôt.",
   noClanAccess: 'Ce compte n’a encore accès à aucun clan.',
   requestFailed: 'La demande a échoué. Veuillez réessayer.',
   rootClanNameTaken: 'Un clan porte déjà ce nom.',

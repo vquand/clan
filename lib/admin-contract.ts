@@ -70,6 +70,12 @@ export interface RootAccount {
   clanIds: string[];
 }
 
+/** The root API key's status; `key` is present only right after it is made. */
+export interface RootApiKeyStatus {
+  createdAt: string | null;
+  key?: string;
+}
+
 export interface RootAccountInput {
   name?: string;
   password?: string;

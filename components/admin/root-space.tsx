@@ -3,6 +3,8 @@
 import Image from 'next/image';
 import {
   BookOpen,
+  Bot,
+  Copy,
   ImageUp,
   KeyRound,
   Landmark,
@@ -36,15 +38,22 @@ import {
 import {
   adminErrorMessage,
   createRootAccount,
+  createRootApiKey,
   createRootClan,
   deleteRootAccount,
+  deleteRootApiKey,
   deleteRootClan,
   listRootAccounts,
+  getRootApiKey,
   listRootClans,
   updateRootClan,
   updateRootAccount,
 } from '@/lib/admin-api';
-import type { RootAccount, RootClan } from '@/lib/admin-contract';
+import type {
+  RootAccount,
+  RootApiKeyStatus,
+  RootClan,
+} from '@/lib/admin-contract';
 import {
   clanPath,
   rootPath,
@@ -237,6 +246,11 @@ export function RootSpace({
   }
   const [clans, setClans] = useState<RootClan[]>([]);
   const [accounts, setAccounts] = useState<RootAccount[]>([]);
+  const [apiKey, setApiKey] = useState<RootApiKeyStatus>({ createdAt: null });
+  /** A key just made: shown once in a dialog. */
+  const [newKey, setNewKey] = useState<{ key: string; copied: boolean } | null>(
+    null,
+  );
   const [loaded, setLoaded] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -258,11 +272,12 @@ export function RootSpace({
 
   useEffect(() => {
     let active = true;
-    Promise.all([listRootClans(), listRootAccounts()])
-      .then(([nextClans, nextAccounts]) => {
+    Promise.all([listRootClans(), listRootAccounts(), getRootApiKey()])
+      .then(([nextClans, nextAccounts, nextKey]) => {
         if (!active) return;
         setClans(nextClans);
         setAccounts(nextAccounts);
+        setApiKey(nextKey);
         setLoaded(true);
       })
       .catch((caught: unknown) => {
@@ -274,12 +289,14 @@ export function RootSpace({
   }, []);
 
   async function refresh() {
-    const [nextClans, nextAccounts] = await Promise.all([
+    const [nextClans, nextAccounts, nextKey] = await Promise.all([
       listRootClans(),
       listRootAccounts(),
+      getRootApiKey(),
     ]);
     setClans(nextClans);
     setAccounts(nextAccounts);
+    setApiKey(nextKey);
   }
 
   async function run(action: () => Promise<unknown>) {
@@ -330,6 +347,26 @@ export function RootSpace({
     void run(() => deleteRootAccount(account.id));
   }
 
+  async function makeKey() {
+    if (
+      apiKey.createdAt &&
+      !window.confirm(translate(locale, 'rootRegenerateKeyConfirm'))
+    )
+      return;
+    let key = '';
+    if (
+      await run(async () => {
+        key = (await createRootApiKey()).key ?? '';
+      })
+    )
+      setNewKey({ key, copied: false });
+  }
+
+  function revokeKey() {
+    if (!window.confirm(translate(locale, 'rootDeleteKeyConfirm'))) return;
+    void run(() => deleteRootApiKey());
+  }
+
   const clanName = (id: string) =>
     clans.find((clan) => clan.id === id)?.name ?? id;
   const visibleClans = clans.filter((clan) => fuzzyMatch(clan.name, clanQuery));
@@ -341,6 +378,7 @@ export function RootSpace({
       label: translate(locale, 'rootAccounts'),
       icon: KeyRound,
     },
+    { value: 'keys', label: translate(locale, 'rootKeys'), icon: Bot },
   ];
 
   useDocumentHead(translate(locale, 'rootSpaceTitle'));
@@ -534,15 +572,25 @@ export function RootSpace({
                   </TableCell>
                   <TableCell className="root-grid__actions">
                     <div className="root-list__actions">
-                      <Button
-                        type="button"
-                        size="sm"
-                        disabled={pending}
-                        onClick={() => onNavigate(clanPath(clan.id))}
+                      {/* the title sits on a wrapper: a disabled Button ignores hover */}
+                      <span
+                        title={
+                          clan.memberCount < 2
+                            ? translate(locale, 'rootViewArchiveNeedsMembers')
+                            : undefined
+                        }
                       >
-                        <BookOpen aria-hidden="true" />
-                        {translate(locale, 'rootViewArchive')}
-                      </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          // Readers see a clan only from two members on (readableClans).
+                          disabled={pending || clan.memberCount < 2}
+                          onClick={() => onNavigate(clanPath(clan.id))}
+                        >
+                          <BookOpen aria-hidden="true" />
+                          {translate(locale, 'rootViewArchive')}
+                        </Button>
+                      </span>
                       <Button
                         type="button"
                         size="sm"
@@ -715,6 +763,91 @@ export function RootSpace({
           </Table>
         </section>
       )}
+
+      {tab === 'keys' && (
+        <section className="root-panel" aria-labelledby="root-keys-heading">
+          <div className="root-panel__bar">
+            <h2 id="root-keys-heading">{translate(locale, 'rootKeys')}</h2>
+            <div className="root-list__actions">
+              <Button
+                type="button"
+                disabled={pending || !loaded}
+                onClick={() => void makeKey()}
+              >
+                <Plus aria-hidden="true" />
+                {translate(
+                  locale,
+                  apiKey.createdAt ? 'rootRegenerateKey' : 'rootAddKey',
+                )}
+              </Button>
+              {apiKey.createdAt && (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  disabled={pending}
+                  onClick={revokeKey}
+                >
+                  <Trash2 aria-hidden="true" />
+                  {translate(locale, 'rootRevokeKey')}
+                </Button>
+              )}
+            </div>
+          </div>
+          {loaded && (
+            <p>
+              {apiKey.createdAt
+                ? translate(locale, 'rootKeyCreatedOn', {
+                    date: apiKey.createdAt.slice(0, 10),
+                  })
+                : translate(locale, 'rootNoKeys')}
+            </p>
+          )}
+        </section>
+      )}
+
+      <Dialog
+        open={newKey !== null}
+        onOpenChange={(open) => {
+          if (!open) setNewKey(null);
+        }}
+      >
+        <DialogContent className="admin-dialog admin-dialog--compact">
+          <DialogHeader>
+            <DialogTitle>{translate(locale, 'rootKeys')}</DialogTitle>
+          </DialogHeader>
+          {newKey && (
+            <div className="admin-form">
+              <p>{translate(locale, 'rootKeyOnce')}</p>
+              <Input
+                readOnly
+                aria-label={translate(locale, 'rootKeys')}
+                value={newKey.key}
+                onFocus={(event) => event.target.select()}
+              />
+              <div className="admin-form-actions">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() =>
+                    void navigator.clipboard
+                      ?.writeText(newKey.key)
+                      .then(() => setNewKey({ ...newKey, copied: true }))
+                  }
+                >
+                  <Copy aria-hidden="true" />
+                  {translate(
+                    locale,
+                    newKey.copied ? 'rootKeyCopied' : 'rootKeyCopy',
+                  )}
+                </Button>
+                <Button type="button" onClick={() => setNewKey(null)}>
+                  {translate(locale, 'rootDone')}
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       <Dialog
         open={newClanName !== null}

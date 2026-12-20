@@ -458,18 +458,6 @@ void test('Root manages clans and password accounts, and each account reads only
     ).status,
     422,
   );
-  const viewerClan = (
-    await json(await request('/api/clan', 'GET', undefined, root))
-  ).clans[0];
-  assert.equal(viewerClan.avatarImageUrl, avatar);
-  await json(
-    await request(
-      `/api/admin/clans/${defaultClan}`,
-      'PATCH',
-      { avatarImageUrl: null },
-      root,
-    ),
-  );
   assert.equal(
     (await request('/api/admin/clans', 'POST', { name: 'Lê' })).status,
     401,
@@ -501,6 +489,28 @@ void test('Root manages clans and password accounts, and each account reads only
     status: 'living',
   });
   assert.equal(tranHead.isClanHead, true);
+  // Readers see a clan only once it has two members; root still edits it.
+  const readable = async () =>
+    (await json(await request('/api/clan', 'GET', undefined, root))).clans.map(
+      (clan: { id: string }) => clan.id,
+    );
+  assert.deepEqual(await readable(), []);
+  const doSecond = await addMember(defaultClan, 'Đỗ Second');
+  assert.deepEqual(await readable(), [defaultClan]);
+  const tranSecond = await addMember(other.id, 'Trần Second');
+  assert.deepEqual(await readable(), [defaultClan, other.id]);
+  const viewerClan = (
+    await json(await request('/api/clan', 'GET', undefined, root))
+  ).clans[0];
+  assert.equal(viewerClan.avatarImageUrl, avatar);
+  await json(
+    await request(
+      `/api/admin/clans/${defaultClan}`,
+      'PATCH',
+      { avatarImageUrl: null },
+      root,
+    ),
+  );
   // Relationships cannot cross clans.
   assert.equal(
     (
@@ -603,8 +613,8 @@ void test('Root manages clans and password accounts, and each account reads only
   );
   assert.equal(cousinView.clan.id, other.id);
   assert.deepEqual(
-    cousinView.members.map((member: { id: string }) => member.id),
-    [tranHead.id],
+    new Set(cousinView.members.map((member: { id: string }) => member.id)),
+    new Set([tranHead.id, tranSecond.id]),
   );
   assert.deepEqual(cousinView.viewer, { role: 'account', name: 'Cousin' });
   assert.equal(
@@ -641,8 +651,8 @@ void test('Root manages clans and password accounts, and each account reads only
   );
   assert.equal(both.clans.length, 2);
   assert.deepEqual(
-    both.members.map((member: { id: string }) => member.id),
-    [doHead.id],
+    new Set(both.members.map((member: { id: string }) => member.id)),
+    new Set([doHead.id, doSecond.id]),
   );
 
   // Removing access stops the calendar feed too.
@@ -740,6 +750,271 @@ void test('Root manages clans and password accounts, and each account reads only
   );
 });
 
+void test('Root makes one API key that lists clans and manages members of any clan', async (t) => {
+  const { sqlite, binding } = database();
+  t.after(() => sqlite.close());
+  const env = {
+    DB: binding,
+    ADMIN_USERNAME: 'admin',
+    ADMIN_PASSWORD: 'admin-password',
+    ADMIN_SESSION_SECRET: 'test-secret',
+    ASSETS: { fetch: async () => new Response('static shell') },
+  };
+  const request = (
+    path: string,
+    method = 'GET',
+    body?: unknown,
+    headers: Record<string, string> = {},
+  ) =>
+    worker.fetch(
+      new Request(`https://clan.example${path}`, {
+        method,
+        headers: {
+          'content-type': 'application/json',
+          'cf-connecting-ip': '192.0.2.30',
+          ...headers,
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      }),
+      env,
+    );
+  const json = async (response: Response, status = 200) => {
+    assert.equal(response.status, status, await response.clone().text());
+    return response.json();
+  };
+  const login = await request('/api/admin/login', 'POST', {
+    username: 'admin',
+    password: 'admin-password',
+  });
+  const root = { cookie: login.headers.get('set-cookie')!.split(';')[0] };
+
+  // Only root manages the key; it comes back once and only its hash is stored.
+  assert.equal((await request('/api/admin/api-key')).status, 401);
+  assert.deepEqual(
+    await json(await request('/api/admin/api-key', 'GET', undefined, root)),
+    { createdAt: null },
+  );
+  const first = await json(
+    await request('/api/admin/api-key', 'POST', undefined, root),
+    201,
+  );
+  assert.match(first.key, /^clan_[A-Za-z0-9_-]{43}$/);
+  assert.equal(
+    JSON.stringify(sqlite.prepare('SELECT * FROM root_api_key').all()).includes(
+      first.key,
+    ),
+    false,
+  );
+  // A new key replaces the old one.
+  const created = await json(
+    await request('/api/admin/api-key', 'POST', undefined, root),
+    201,
+  );
+  assert.notEqual(created.key, first.key);
+  assert.deepEqual(
+    await json(await request('/api/admin/api-key', 'GET', undefined, root)),
+    { createdAt: created.createdAt },
+  );
+  const agent = { authorization: `Bearer ${created.key}` };
+  assert.equal(
+    (
+      await request('/api/agent/clans', 'GET', undefined, {
+        authorization: `Bearer ${first.key}`,
+      })
+    ).status,
+    401,
+  );
+  assert.equal((await request('/api/agent/clans')).status, 401);
+  // A root session is not an API key.
+  assert.equal(
+    (await request('/api/agent/clans', 'GET', undefined, root)).status,
+    401,
+  );
+
+  const other = await json(
+    await request('/api/admin/clans', 'POST', { name: 'Other' }, root),
+    201,
+  );
+  const clans = await json(
+    await request('/api/agent/clans', 'GET', undefined, agent),
+  );
+  assert.deepEqual(
+    clans.map((clan: { name: string; memberCount: number }) => [
+      clan.name,
+      clan.memberCount,
+    ]),
+    [
+      ['Default clan', 0],
+      ['Other', 0],
+    ],
+  );
+  const [defaultClan] = clans;
+  const members = (clanId: string) => `/api/agent/clans/${clanId}/members`;
+
+  const add = async (clanId: string, fullName: string) =>
+    json(
+      await request(
+        members(clanId),
+        'POST',
+        {
+          fullName,
+          gender: 'male',
+          clanRelation: 'lineage',
+          parentIds: [],
+          spouseIds: [],
+        },
+        agent,
+      ),
+      201,
+    );
+  const father = await add(defaultClan.id, 'Đỗ Văn Tiến');
+  await add(defaultClan.id, 'Nguyễn Thị Lan');
+  const stranger = await add(other.id, 'Đỗ Văn Khác');
+
+  const search = await json(
+    await request(
+      `${members(defaultClan.id)}?q=do%20van%20tien`,
+      'GET',
+      undefined,
+      agent,
+    ),
+  );
+  assert.equal(search.total, 2);
+  assert.deepEqual(
+    search.members.map((member: { fullName: string }) => member.fullName),
+    ['Đỗ Văn Tiến'],
+  );
+
+  const updated = await json(
+    await request(
+      `${members(defaultClan.id)}/${father.id}`,
+      'PATCH',
+      { familiarName: 'Ông Tiến' },
+      agent,
+    ),
+  );
+  assert.equal(updated.familiarName, 'Ông Tiến');
+  assert.equal(updated.fullName, 'Đỗ Văn Tiến');
+  assert.equal(
+    (
+      await json(
+        await request(
+          `${members(defaultClan.id)}/${father.id}`,
+          'GET',
+          undefined,
+          agent,
+        ),
+      )
+    ).familiarName,
+    'Ông Tiến',
+  );
+
+  // A member is only reachable through its own clan's path.
+  assert.equal(
+    (
+      await request(
+        `${members(defaultClan.id)}/${stranger.id}`,
+        'DELETE',
+        undefined,
+        agent,
+      )
+    ).status,
+    404,
+  );
+  assert.equal(
+    (
+      await request(
+        members('00000000-0000-4000-8000-00000000dead'),
+        'GET',
+        undefined,
+        agent,
+      )
+    ).status,
+    404,
+  );
+
+  await json(
+    await request(
+      `${members(defaultClan.id)}/${father.id}`,
+      'DELETE',
+      undefined,
+      agent,
+    ),
+  );
+  assert.equal(
+    (
+      await request(
+        `${members(defaultClan.id)}/${father.id}`,
+        'GET',
+        undefined,
+        agent,
+      )
+    ).status,
+    404,
+  );
+
+  // Revoking the key locks the agent out.
+  await json(await request('/api/admin/api-key', 'DELETE', undefined, root));
+  assert.equal(
+    (await request('/api/agent/clans', 'GET', undefined, agent)).status,
+    401,
+  );
+});
+
+void test('Each sign-in and sign-out ends the other session, so a browser is one identity', async (t) => {
+  const { sqlite, binding } = database();
+  t.after(() => sqlite.close());
+  const env = {
+    DB: binding,
+    GUEST_PASSWORD: 'family-password',
+    ADMIN_USERNAME: 'admin',
+    ADMIN_PASSWORD: 'admin-password',
+    ADMIN_SESSION_SECRET: 'test-secret',
+    ASSETS: { fetch: async () => new Response('static shell') },
+  };
+  const post = (path: string, body?: unknown) =>
+    worker.fetch(
+      new Request(`https://clan.example${path}`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'cf-connecting-ip': '192.0.2.40',
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      }),
+      env,
+    );
+  const cookies = (response: Response) =>
+    response.headers.getSetCookie().map((cookie) => cookie.split(';')[0]);
+  const cleared = (response: Response, name: string) =>
+    response.headers
+      .getSetCookie()
+      .some(
+        (cookie) => cookie.startsWith(`${name}=;`) && /Max-Age=0/.test(cookie),
+      );
+
+  const reader = await post('/api/guest/login', {
+    password: 'family-password',
+  });
+  assert.equal(reader.status, 200);
+  assert.match(cookies(reader)[0], /^clan_guest_session=.+/);
+  assert.ok(cleared(reader, 'clan_admin_session'));
+
+  const root = await post('/api/admin/login', {
+    username: 'admin',
+    password: 'admin-password',
+  });
+  assert.equal(root.status, 200);
+  assert.match(cookies(root)[0], /^clan_admin_session=.+/);
+  assert.ok(cleared(root, 'clan_guest_session'));
+
+  for (const path of ['/api/guest/logout', '/api/admin/logout']) {
+    const out = await post(path);
+    assert.ok(cleared(out, 'clan_guest_session'), path);
+    assert.ok(cleared(out, 'clan_admin_session'), path);
+  }
+});
+
 void test('Worker serves the app page for client-routed paths', async () => {
   const seen: string[] = [];
   const env = {
@@ -753,6 +1028,7 @@ void test('Worker serves the app page for client-routed paths', async () => {
   for (const path of [
     '/root',
     '/root/accounts',
+    '/root/keys',
     '/root/clan/abc/edit',
     '/clan/abc',
     '/missing',
@@ -761,6 +1037,7 @@ void test('Worker serves the app page for client-routed paths', async () => {
   ])
     await worker.fetch(new Request(`https://clan.example${path}`), env);
   assert.deepEqual(seen, [
+    '/',
     '/',
     '/',
     '/',

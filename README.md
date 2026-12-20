@@ -6,6 +6,8 @@ Production runs entirely on Cloudflare: Workers Static Assets serves the static 
 
 See [the Cloudflare migration and setup guide](docs/cloudflare-migration.md) for account resources, the Neon transfer, deployment, verification, and rollback.
 
+The [API reference](docs/api.md) lists every endpoint, including the agent API: a root API key that lets an AI agent list clans and manage their members.
+
 ## Local development
 
 Use Node.js 22.12 or newer within the 22.x release line.
@@ -38,9 +40,9 @@ Calendar apps cannot send login cookies, so the link carries a signed token: `GE
 
 The archive holds several clans. The admin account (`ADMIN_USERNAME` / `ADMIN_PASSWORD`) is **root**: it opens every clan, edits members, events and locations, and manages clans and accounts in the **root space** (**Không gian root**). Root signs in with **Đăng nhập root** on the sign-in screen or at the bottom of an archive; in an archive, **Về không gian root** goes back.
 
-- **Pages.** `/` lists the clans the viewer may open, or opens the clan straight away when there is only one. `/clan/<id>` is one clan's read-only archive. `/root` (same as `/root/clans`) and `/root/accounts` are the root space's tabs, and `/root/clan/<id>/edit` is root's editor for one clan, with sections for members, sibling order, events and locations. Other `/root/...` paths show the 404 page.
+- **Pages.** `/` lists the clans the viewer may open, or opens the clan straight away when there is only one. `/clan/<id>` is one clan's read-only archive. `/root` (same as `/root/clans`), `/root/accounts` and `/root/keys` are the root space's tabs, and `/root/clan/<id>/edit` is root's editor for one clan, with sections for members, sibling order, events and locations. Other `/root/...` paths show the 404 page.
 
-- **Clans.** Root creates, renames and deletes clans. Deleting a clan removes its members, events and locations and cannot be undone. Name a clan by its family name (for example `Đỗ Văn`); the title then reads "Họ Đỗ Văn". Migration `0002_multi_clan.sql` moves all existing records into one clan named `Default clan`, which keeps showing `CLAN_DISPLAY_NAME` until root renames it.
+- **Clans.** Root creates, renames and deletes clans. Deleting a clan removes its members, events and locations and cannot be undone. Readers, including root in the archive, see a clan only once it has at least two members; root fills a new clan in its editor first. Name a clan by its family name (for example `Đỗ Văn`); the title then reads "Họ Đỗ Văn". Migration `0002_multi_clan.sql` moves all existing records into one clan named `Default clan`, which keeps showing `CLAN_DISPLAY_NAME` until root renames it.
 - **Member CRUD is root-only.** Root edits a clan in its editor (**Chỉnh sửa** on the clan's row); the archive itself is read-only for everyone. The clan picker in an archive's header switches clans. Relationships (parents, spouses, event members) cannot cross clans, and each clan has its own clan head and location names.
 - **Accounts.** Root creates accounts that sign in with a password only, on the normal family-password screen, and chooses which clans each account can open. An account sees only those clans and can switch between them in the header. Passwords need at least eight characters and must differ between accounts and from `GUEST_PASSWORD`, because the password alone identifies the account. A new password or a deleted account signs that account out everywhere; removing a clan from an account takes effect on its next request and also stops that account's calendar feed for the clan.
 - Account passwords are stored as an HMAC keyed by `ADMIN_SESSION_SECRET` (or `ADMIN_PASSWORD` when no separate secret is set). Changing that secret invalidates every account password, so root must set new ones.

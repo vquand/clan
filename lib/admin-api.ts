@@ -5,6 +5,7 @@ import type {
   AdminData,
   RootAccount,
   RootAccountInput,
+  RootApiKeyStatus,
   RootClan,
 } from './admin-contract';
 import { type Locale, translate } from './i18n';
@@ -246,6 +247,21 @@ export function updateRootAccount(id: string, input: RootAccountInput) {
 
 export function deleteRootAccount(id: string) {
   return request<{ deleted: true }>(`/api/admin/accounts/${id}`, {
+    method: 'DELETE',
+  });
+}
+
+export function getRootApiKey() {
+  return request<RootApiKeyStatus>('/api/admin/api-key');
+}
+
+/** Makes a new root API key; the old one stops working. */
+export function createRootApiKey() {
+  return request<RootApiKeyStatus>('/api/admin/api-key', { method: 'POST' });
+}
+
+export function deleteRootApiKey() {
+  return request<{ deleted: true }>('/api/admin/api-key', {
     method: 'DELETE',
   });
 }

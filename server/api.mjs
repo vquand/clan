@@ -16,14 +16,18 @@ import {
   accountSessionSubject,
   assertClanExists,
   createAccount,
+  createApiKey,
   createClan,
   deleteAccount,
+  deleteApiKey,
   deleteClan,
   findAccountByPassword,
   guestClans,
   hasRootSession,
   httpError,
   listAccounts,
+  getApiKeyStatus,
+  requestApiKey,
   listClans,
   listClansWithCounts,
   resolveViewer,
@@ -40,6 +44,7 @@ import {
   validateParentGraph,
 } from './admin-validation.mjs';
 import { assembleClanData } from './clan-data.mjs';
+import { searchMembers } from './member-search.mjs';
 import {
   createClanHeadChangeEvent,
   resolveClanHeadChange,
@@ -987,24 +992,26 @@ async function handleGuestRequest(
     }
     await loginLimiter.clear(request, 'guest');
     sendJson(response, 200, { authenticated: true }, request.headers.origin, {
-      'set-cookie': cookieHeader(
-        GUEST_SESSION_COOKIE,
-        token,
-        GUEST_SESSION_TTL_SECONDS,
-        secureRequest(request, env),
-      ),
+      'set-cookie': [
+        cookieHeader(
+          GUEST_SESSION_COOKIE,
+          token,
+          GUEST_SESSION_TTL_SECONDS,
+          secureRequest(request, env),
+        ),
+        // One identity per browser: a reader sign-in ends any root session.
+        cookieHeader(ADMIN_SESSION_COOKIE, '', 0, secureRequest(request, env)),
+      ],
     });
     return true;
   }
 
   if (url.pathname === '/api/guest/logout' && request.method === 'POST') {
     sendJson(response, 200, { authenticated: false }, request.headers.origin, {
-      'set-cookie': cookieHeader(
-        GUEST_SESSION_COOKIE,
-        '',
-        0,
-        secureRequest(request, env),
-      ),
+      'set-cookie': [
+        cookieHeader(GUEST_SESSION_COOKIE, '', 0, secureRequest(request, env)),
+        cookieHeader(ADMIN_SESSION_COOKIE, '', 0, secureRequest(request, env)),
+      ],
     });
     return true;
   }
@@ -1089,7 +1096,84 @@ async function handleRootRequest(request, response, url, env, database) {
       return true;
     }
   }
+
+  if (url.pathname === '/api/admin/api-key') {
+    if (request.method === 'GET') {
+      sendJson(response, 200, await getApiKeyStatus(database), origin);
+      return true;
+    }
+    if (request.method === 'POST') {
+      sendJson(response, 201, await createApiKey(database), origin);
+      return true;
+    }
+    if (request.method === 'DELETE') {
+      await deleteApiKey(database);
+      sendJson(response, 200, { deleted: true }, origin);
+      return true;
+    }
+  }
   return false;
+}
+
+/** `/api/agent/*`: clans and member CRUD for agents holding the root API key. */
+async function handleAgentRequest(request, response, url, database) {
+  if (!url.pathname.startsWith('/api/agent/')) return false;
+  const origin = request.headers.origin;
+  await requestApiKey(request, database);
+  if (url.pathname === '/api/agent/clans' && request.method === 'GET') {
+    sendJson(response, 200, await listClansWithCounts(database), origin);
+    return true;
+  }
+  const match = url.pathname.match(
+    /^\/api\/agent\/clans\/([^/]+)\/members(?:\/([^/]+))?$/,
+  );
+  if (!match) throw httpError(404, 'NOT_FOUND', 'Not found');
+  const clanId = decodeURIComponent(match[1]);
+  await assertClanExists(database, clanId);
+  const id = match[2] ? decodeURIComponent(match[2]) : null;
+  if (request.method === 'GET' && !id) {
+    const { members } = await getClanData(database, clanId);
+    const limit = Number(url.searchParams.get('limit') ?? 20);
+    const found = searchMembers(
+      members,
+      url.searchParams.get('q') ?? '',
+      Number.isInteger(limit) && limit > 0 ? Math.min(limit, 500) : 20,
+    );
+    sendJson(response, 200, { total: members.length, members: found }, origin);
+    return true;
+  }
+  if (request.method === 'GET' && id) {
+    const { members } = await getClanData(database, clanId);
+    const member = members.find((item) => item.id === id);
+    if (!member) throw httpError(404, 'NOT_FOUND', 'Member not found');
+    sendJson(response, 200, member, origin);
+    return true;
+  }
+  if (request.method === 'POST' && !id) {
+    const member = await createMember(
+      database,
+      clanId,
+      await readJsonBody(request),
+    );
+    sendJson(response, 201, member, origin);
+    return true;
+  }
+  if (request.method === 'PATCH' && id) {
+    const member = await updateMember(
+      database,
+      clanId,
+      id,
+      await readJsonBody(request),
+    );
+    sendJson(response, 200, member, origin);
+    return true;
+  }
+  if (request.method === 'DELETE' && id) {
+    await deleteMember(database, clanId, id);
+    sendJson(response, 200, { deleted: true }, origin);
+    return true;
+  }
+  throw httpError(405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
 }
 
 async function handleAdminRequest(
@@ -1147,24 +1231,26 @@ async function handleAdminRequest(
     await loginLimiter.clear(request, 'admin');
     const token = createSessionToken(config.username, config.sessionSecret);
     sendJson(response, 200, { authenticated: true }, request.headers.origin, {
-      'set-cookie': cookieHeader(
-        ADMIN_SESSION_COOKIE,
-        token,
-        ADMIN_SESSION_TTL_SECONDS,
-        secureRequest(request, env),
-      ),
+      'set-cookie': [
+        cookieHeader(
+          ADMIN_SESSION_COOKIE,
+          token,
+          ADMIN_SESSION_TTL_SECONDS,
+          secureRequest(request, env),
+        ),
+        // One identity per browser: a root sign-in ends any reader session.
+        cookieHeader(GUEST_SESSION_COOKIE, '', 0, secureRequest(request, env)),
+      ],
     });
     return true;
   }
 
   if (url.pathname === '/api/admin/logout' && request.method === 'POST') {
     sendJson(response, 200, { authenticated: false }, request.headers.origin, {
-      'set-cookie': cookieHeader(
-        ADMIN_SESSION_COOKIE,
-        '',
-        0,
-        secureRequest(request, env),
-      ),
+      'set-cookie': [
+        cookieHeader(ADMIN_SESSION_COOKIE, '', 0, secureRequest(request, env)),
+        cookieHeader(GUEST_SESSION_COOKIE, '', 0, secureRequest(request, env)),
+      ],
     });
     return true;
   }
@@ -1422,6 +1508,7 @@ export function createApiHandler({
         )
       )
         return;
+      if (await handleAgentRequest(request, response, url, database)) return;
 
       if (request.method === 'GET' && url.pathname === '/health') {
         sendJson(response, 200, { status: 'ok' }, requestOrigin);
