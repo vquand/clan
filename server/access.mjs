@@ -103,7 +103,9 @@ export function hasRootSession(request, env) {
 /** Clans with fewer than two members are not shown to readers yet; root edits them in the root space. */
 async function readableClans(database, clans) {
   const rows = await database`
-    SELECT clan_id FROM members GROUP BY clan_id HAVING count(*) >= 2
+    SELECT clan_id FROM (
+      SELECT clan_id FROM members UNION ALL SELECT clan_id FROM member_clans
+    ) GROUP BY clan_id HAVING count(*) >= 2
   `;
   const ready = new Set(rows.map((row) => String(row.clan_id)));
   return clans.filter((clan) => ready.has(clan.id));
@@ -270,7 +272,9 @@ export async function listClansWithCounts(database) {
   const rows = await database`
     SELECT
       clans.id, clans.name, clans.avatar_image_url, clans.created_at,
-      (SELECT count(*) FROM members WHERE members.clan_id = clans.id) AS member_count,
+      (SELECT count(*) FROM members WHERE members.clan_id = clans.id)
+        + (SELECT count(*) FROM member_clans WHERE member_clans.clan_id = clans.id)
+        AS member_count,
       (SELECT count(*) FROM events WHERE events.clan_id = clans.id) AS event_count,
       (SELECT count(*) FROM account_clans WHERE account_clans.clan_id = clans.id) AS account_count
     FROM clans
@@ -357,6 +361,8 @@ export async function deleteClan(database, id) {
   // Members cascade to parents, spouses and event links; events cascade to their rows.
   await database.transaction([
     database`DELETE FROM events WHERE clan_id = ${id}`,
+    database`DELETE FROM member_clans WHERE clan_id = ${id}`,
+    // This clan's own members leave every clan they were shared into as well.
     database`DELETE FROM members WHERE clan_id = ${id}`,
     database`DELETE FROM clan_locations WHERE clan_id = ${id}`,
     database`DELETE FROM account_clans WHERE clan_id = ${id}`,

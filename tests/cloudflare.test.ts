@@ -961,6 +961,237 @@ void test('Root makes one API key that lists clans and manages members of any cl
   );
 });
 
+void test('A member shared into another clan is one record: edits show in both, links stay per clan', async (t) => {
+  const { sqlite, binding } = database();
+  t.after(() => sqlite.close());
+  const env = {
+    DB: binding,
+    ADMIN_USERNAME: 'admin',
+    ADMIN_PASSWORD: 'admin-password',
+    ADMIN_SESSION_SECRET: 'test-secret',
+    ASSETS: { fetch: async () => new Response('static shell') },
+  };
+  const request = (
+    path: string,
+    method = 'GET',
+    body?: unknown,
+    headers: Record<string, string> = {},
+  ) =>
+    worker.fetch(
+      new Request(`https://clan.example${path}`, {
+        method,
+        headers: {
+          'content-type': 'application/json',
+          'cf-connecting-ip': '192.0.2.50',
+          ...headers,
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      }),
+      env,
+    );
+  const json = async (response: Response, status = 200) => {
+    assert.equal(response.status, status, await response.clone().text());
+    return response.json();
+  };
+  const login = await request('/api/admin/login', 'POST', {
+    username: 'admin',
+    password: 'admin-password',
+  });
+  const root = { cookie: login.headers.get('set-cookie')!.split(';')[0] };
+  const key = (
+    await json(
+      await request('/api/admin/api-key', 'POST', undefined, root),
+      201,
+    )
+  ).key;
+  const agent = { authorization: `Bearer ${key}` };
+  const doVan = '00000000-0000-4000-8000-000000000001';
+  const leDinh = (
+    await json(
+      await request('/api/admin/clans', 'POST', { name: 'Lê Đình' }, root),
+      201,
+    )
+  ).id;
+  const members = (clanId: string) => `/api/agent/clans/${clanId}/members`;
+  type Person = {
+    id: string;
+    fullName: string;
+    clanRelation: string;
+    generation: number;
+    homeClanId?: string;
+    birthYear?: number;
+    familiarName?: string;
+    parentIds: string[];
+    spouseIds: string[];
+  };
+  const add = async (
+    clanId: string,
+    fullName: string,
+    gender: string,
+    clanRelation: string,
+    extra: Record<string, unknown> = {},
+  ): Promise<Person> =>
+    json(
+      await request(
+        members(clanId),
+        'POST',
+        {
+          fullName,
+          gender,
+          clanRelation,
+          parentIds: [],
+          spouseIds: [],
+          ...extra,
+        },
+        agent,
+      ),
+      201,
+    );
+  const view = async (clanId: string) => {
+    const list: Person[] = (
+      await json(
+        await request(`${members(clanId)}?limit=500`, 'GET', undefined, agent),
+      )
+    ).members;
+    return Object.fromEntries(list.map((person) => [person.fullName, person]));
+  };
+  const share = (clanId: string, memberId: string, clanRelation: string) =>
+    request(
+      `/api/agent/clans/${clanId}/shared-members`,
+      'POST',
+      { memberId, clanRelation },
+      agent,
+    );
+
+  // Đỗ Văn: Hậu's father, Hậu and Nguyệt, their son Giang with his wife and daughter.
+  const tien = await add(doVan, 'Đỗ Văn Tiền', 'male', 'lineage');
+  const hau = await add(doVan, 'Đỗ Minh Hậu', 'male', 'lineage', {
+    parentIds: [tien.id],
+  });
+  const nguyet = await add(doVan, 'Lê Thị Nguyệt', 'female', 'marriage', {
+    spouseIds: [hau.id],
+  });
+  const giang = await add(doVan, 'Đỗ Hoài Giang', 'male', 'lineage', {
+    parentIds: [nguyet.id, hau.id],
+  });
+  const van = await add(doVan, 'Trương Hồng Vân', 'female', 'marriage', {
+    spouseIds: [giang.id],
+  });
+  const han = await add(doVan, 'Đỗ Bảo Hân', 'female', 'lineage', {
+    parentIds: [giang.id, van.id],
+  });
+  // Lê Đình: Nguyệt's parents.
+  const duong = await add(leDinh, 'Lê Đình Dương', 'male', 'lineage');
+  const canh = await add(leDinh, 'Nguyễn Thị Cảnh', 'female', 'marriage', {
+    spouseIds: [duong.id],
+  });
+
+  // Nguyệt and below join Lê Đình; she was born into it, Hậu married in.
+  for (const [person, relation] of [
+    [nguyet, 'lineage'],
+    [hau, 'marriage'],
+    [giang, 'lineage'],
+    [van, 'marriage'],
+    [han, 'lineage'],
+  ] as const)
+    await json(await share(leDinh, person.id, relation), 201);
+  assert.equal((await share(leDinh, hau.id, 'marriage')).status, 409);
+  assert.equal((await share(doVan, hau.id, 'lineage')).status, 409);
+  assert.equal((await share(leDinh, hau.id, 'cousin')).status, 422);
+
+  // Her Lê Đình parents are linked from the Lê Đình side.
+  await json(
+    await request(
+      `${members(leDinh)}/${nguyet.id}`,
+      'PATCH',
+      { parentIds: [duong.id, canh.id] },
+      agent,
+    ),
+  );
+  let le = await view(leDinh);
+  assert.equal(Object.keys(le).length, 7);
+  assert.equal(le['Lê Thị Nguyệt'].clanRelation, 'lineage');
+  assert.equal(le['Lê Thị Nguyệt'].homeClanId, doVan);
+  assert.deepEqual(le['Lê Thị Nguyệt'].parentIds, [duong.id, canh.id]);
+  assert.deepEqual(le['Lê Thị Nguyệt'].spouseIds, [hau.id]);
+  assert.equal(le['Lê Thị Nguyệt'].generation, 1);
+  assert.equal(le['Đỗ Bảo Hân'].generation, 3);
+  // Hậu's father is not in Lê Đình, so that link only shows in Đỗ Văn.
+  assert.deepEqual(le['Đỗ Minh Hậu'].parentIds, []);
+  assert.equal(le['Lê Đình Dương'].homeClanId, undefined);
+
+  let dv = await view(doVan);
+  assert.equal(dv['Lê Thị Nguyệt'].clanRelation, 'marriage');
+  assert.equal(dv['Lê Thị Nguyệt'].homeClanId, undefined);
+  assert.deepEqual(dv['Lê Thị Nguyệt'].parentIds, []);
+  assert.deepEqual(dv['Đỗ Minh Hậu'].parentIds, [tien.id]);
+  assert.equal(dv['Lê Đình Dương'], undefined);
+
+  // One edit, both clans.
+  await json(
+    await request(
+      `${members(leDinh)}/${giang.id}`,
+      'PATCH',
+      { birthYear: 1987 },
+      agent,
+    ),
+  );
+  // Editing Nguyệt in Đỗ Văn keeps her Lê Đình parents.
+  await json(
+    await request(
+      `${members(doVan)}/${nguyet.id}`,
+      'PATCH',
+      { familiarName: 'Bà Nguyệt', spouseIds: [hau.id] },
+      agent,
+    ),
+  );
+  dv = await view(doVan);
+  le = await view(leDinh);
+  assert.equal(dv['Đỗ Hoài Giang'].birthYear, 1987);
+  assert.equal(le['Lê Thị Nguyệt'].familiarName, 'Bà Nguyệt');
+  assert.deepEqual(le['Lê Thị Nguyệt'].parentIds, [duong.id, canh.id]);
+  assert.equal(le['Lê Thị Nguyệt'].clanRelation, 'lineage');
+  assert.equal(dv['Lê Thị Nguyệt'].clanRelation, 'marriage');
+
+  // A shared member is clan head only at home.
+  assert.equal(
+    (
+      await request(
+        `${members(leDinh)}/${hau.id}`,
+        'PATCH',
+        { isClanHead: true, status: 'living' },
+        agent,
+      )
+    ).status,
+    422,
+  );
+
+  const counts = Object.fromEntries(
+    (
+      await json(await request('/api/agent/clans', 'GET', undefined, agent))
+    ).map((clan: { id: string; memberCount: number }) => [
+      clan.id,
+      clan.memberCount,
+    ]),
+  );
+  assert.deepEqual(counts, { [doVan]: 6, [leDinh]: 7 });
+
+  // Deleting in a shared clan only removes the person from that clan.
+  await json(
+    await request(`${members(leDinh)}/${han.id}`, 'DELETE', undefined, agent),
+  );
+  assert.equal((await view(leDinh))['Đỗ Bảo Hân'], undefined);
+  assert.ok((await view(doVan))['Đỗ Bảo Hân']);
+
+  // Deleting Lê Đình keeps the Đỗ Văn records and their Đỗ Văn links.
+  await json(
+    await request(`/api/admin/clans/${leDinh}`, 'DELETE', undefined, root),
+  );
+  dv = await view(doVan);
+  assert.equal(Object.keys(dv).length, 6);
+  assert.deepEqual(dv['Đỗ Hoài Giang'].parentIds, [nguyet.id, hau.id]);
+});
+
 void test('Each sign-in and sign-out ends the other session, so a browser is one identity', async (t) => {
   const { sqlite, binding } = database();
   t.after(() => sqlite.close());

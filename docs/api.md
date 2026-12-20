@@ -59,6 +59,29 @@ Search response: `{ "total": <members in clan>, "members": [Member, …] }`.
   4. A name that contains the query's letters in order (`dvt` finds `Đỗ Văn Tiến`).
 - A member that belongs to another clan returns `404` on that clan's path, the same as an unknown ID.
 
+### People in more than one clan
+
+A person can belong to several clans as one shared record. This is useful for a daughter who married into another clan and appears in both her birth clan and her husband's. Editing her in either clan updates her everywhere.
+
+`POST /api/agent/clans/<clanId>/shared-members` with `{ "memberId": "<id>", "clanRelation": "lineage" | "marriage" }` adds an existing person from another clan. It returns `201` with the member as this clan sees them.
+- `409 ALREADY_IN_CLAN`: the person is already in this clan.
+- `404`: the member ID is unknown.
+
+How shared people behave:
+- **Home clan.** Each person has one home clan, where they were first created. In any other clan, responses include `homeClanId`.
+- **`clanRelation` is per clan.** The same woman can be `marriage` in her husband's clan and `lineage` in her birth clan. `PATCH` changes it only for the clan in the path.
+- **Clan head.** A person can be clan head only in their home clan. Setting `isClanHead` or `isPreviousClanHead` from another clan returns `422`.
+- **Parents and spouses show per clan.** A clan only shows links where both people are in that clan. A `PATCH` from one clan replaces only the links to people in that clan. Links to people in other clans stay.
+  - Example: in Lê Đình, link Nguyệt to her parents. In Đỗ Văn, editing her spouse list leaves those parents in place.
+- **Delete.** `DELETE` in a clan the person was shared into removes them from that clan only. `DELETE` in the home clan deletes the person from every clan. Deleting a clan also deletes its home members from the other clans they were shared into.
+- **Member counts.** `memberCount` and the two-member reading rule count shared people too.
+
+To share a family, do it in this order:
+1. Share each person, top down.
+2. `PATCH` the top person in the new clan to link the parents they have there.
+
+Parent and spouse links among the shared people show automatically.
+
 ### Typical agent flow
 
 ```sh
@@ -108,7 +131,7 @@ These fields are the same for agent and admin writes. `server/admin-validation.m
 
 To clear an optional field, send `null` or `""`.
 
-Responses also contain fields that the server works out, so do not send them. They are `id`, `generation` (derived from parent links) and `branch`.
+Responses also contain fields that the server works out, so do not send them. They are `id`, `generation` (derived from parent links), `branch` and `homeClanId`.
 
 Clan head: each clan has one current head. If you set `isClanHead: true` while another member is head, you get `409 CLAN_HEAD_CONFLICT` with `details.currentHeadId` and `details.currentHeadName`. To go ahead, send the request again with `confirmClanHeadChange: true`. The old head then becomes a previous head, and the server records a clan event.
 
@@ -156,6 +179,7 @@ Clan-scoped routes take `?clan=<id>`. Without it, they use the first clan.
 | PATCH / DELETE | `/api/admin/accounts/<id>` | A new password signs the account out on every device. |
 | GET / POST / DELETE | `/api/admin/api-key` | The root API key. `GET` returns `{ createdAt }`, which is `null` when there is no key. `POST` makes a new key, replacing the old one, and returns it once in `key`. `DELETE` revokes it. |
 | POST / PATCH / DELETE | `/api/admin/members[/<id>]?clan=<id>` | Same member fields as the agent API. |
+| POST | `/api/admin/shared-members?clan=<id>` | `{ memberId, clanRelation }`. Adds a person from another clan; see *People in more than one clan*. |
 | POST | `/api/admin/siblings/reorder?clan=<id>` | `{ memberIds }`, oldest first. The IDs must be one complete sibling group. |
 | POST / PATCH / DELETE | `/api/admin/events[/<id>]?clan=<id>` | Fields: `title`, `type` (`death-anniversary` \| `clan-ceremony` \| `gathering`), `calendar` (`solar` \| `lunar`), `day`, `month`, `recurrence` (`annual` \| `once`, and `once` needs `year`), `relatedMemberIds`, `description`, and a location given either as `locationId` or as `locationName`/`locationAddress`/`locationGoogleMapUrl`. Add `saveLocation: true` to also save that new place as a reusable location. |
 | POST / PATCH / DELETE | `/api/admin/locations[/<id>]?clan=<id>` | `{ name, address, googleMapUrl }`. |

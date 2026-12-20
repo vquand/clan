@@ -95,29 +95,36 @@ export async function getClanData(database, clanId) {
   ] = await Promise.all([
     database`
         SELECT
-          id, full_name, familiar_name, gender, clan_relation, birth_year, birth_date,
-          sibling_order,
+          id, full_name, familiar_name, gender,
+          COALESCE(shared.clan_relation, members.clan_relation) AS clan_relation,
+          birth_year, birth_date, sibling_order,
           life_status, death_year, death_date, age_at_death, age_at_death_qualifier,
           age_group, avatar_style, avatar_image_url,
-          is_clan_head, is_previous_clan_head,
+          -- Clan head flags belong to the home clan only.
+          shared.member_id IS NULL AND is_clan_head AS is_clan_head,
+          shared.member_id IS NULL AND is_previous_clan_head AS is_previous_clan_head,
+          CASE WHEN shared.member_id IS NULL THEN NULL ELSE members.clan_id END
+            AS home_clan_id,
           death_anniversary_lunar_day,
           death_anniversary_lunar_month, hometown, residence, biography
         FROM members
-        WHERE clan_id = ${clanId}
+        LEFT JOIN member_clans AS shared
+          ON shared.member_id = members.id AND shared.clan_id = ${clanId}
+        WHERE members.clan_id = ${clanId} OR shared.member_id IS NOT NULL
         ORDER BY full_name, id
       `,
     database`
         SELECT child_id, parent_id
         FROM member_parents
-        JOIN members ON members.id = member_parents.child_id
-        WHERE members.clan_id = ${clanId}
+        WHERE child_id IN (SELECT id FROM members WHERE clan_id = ${clanId} UNION SELECT member_id FROM member_clans WHERE clan_id = ${clanId})
+          AND parent_id IN (SELECT id FROM members WHERE clan_id = ${clanId} UNION SELECT member_id FROM member_clans WHERE clan_id = ${clanId})
         ORDER BY child_id, parent_order, parent_id
       `,
     database`
         SELECT member_a_id, member_b_id
         FROM member_spouses
-        JOIN members ON members.id = member_spouses.member_a_id
-        WHERE members.clan_id = ${clanId}
+        WHERE member_a_id IN (SELECT id FROM members WHERE clan_id = ${clanId} UNION SELECT member_id FROM member_clans WHERE clan_id = ${clanId})
+          AND member_b_id IN (SELECT id FROM members WHERE clan_id = ${clanId} UNION SELECT member_id FROM member_clans WHERE clan_id = ${clanId})
         ORDER BY member_a_id, member_b_id
       `,
     database`
@@ -250,7 +257,7 @@ async function assertMemberIds(database, clanId, memberIds) {
   const rows = await Promise.all(
     ids.map(
       (id) =>
-        database`SELECT id FROM members WHERE id = ${id} AND clan_id = ${clanId}`,
+        database`SELECT id FROM members WHERE id = ${id} AND id IN (SELECT id FROM members WHERE clan_id = ${clanId} UNION SELECT member_id FROM member_clans WHERE clan_id = ${clanId})`,
     ),
   );
   const missing = ids.filter((_, index) => rows[index].length === 0);
@@ -346,6 +353,7 @@ async function assertMemberRelationships(
   parentIds,
 ) {
   await assertMemberIds(database, clanId, parentIds);
+  // shortcut: checks loops among this clan's people only; a loop through two clans' links is not caught. Upgrade if people get shared widely.
   const nextMembers = data.members.filter((member) => member.id !== memberId);
   nextMembers.push({ id: memberId, parentIds });
   try {
@@ -468,6 +476,21 @@ async function updateMember(database, clanId, id, body) {
     { ...memberAsInput(current), ...body },
     { memberId: id },
   );
+  // A member shared in from another clan keeps that clan's head flags and relation.
+  const shared = Boolean(current.homeClanId);
+  if (shared && (input.is_clan_head || input.is_previous_clan_head)) {
+    throw httpError(
+      422,
+      'VALIDATION_ERROR',
+      'A shared member can be clan head only in their home clan',
+    );
+  }
+  const [home] = shared
+    ? await database`
+        SELECT clan_relation, is_clan_head, is_previous_clan_head
+        FROM members WHERE id = ${id}
+      `
+    : [];
   const currentHead = data.members.find((member) => member.isClanHead);
   const headChange = resolveClanHeadChange({
     currentMember: current,
@@ -483,8 +506,11 @@ async function updateMember(database, clanId, id, body) {
   });
   const nextInput = {
     ...input,
-    is_clan_head: headChange.isClanHead,
-    is_previous_clan_head: headChange.isPreviousClanHead,
+    clan_relation: home ? home.clan_relation : input.clan_relation,
+    is_clan_head: home ? Boolean(home.is_clan_head) : headChange.isClanHead,
+    is_previous_clan_head: home
+      ? Boolean(home.is_previous_clan_head)
+      : headChange.isPreviousClanHead,
   };
   await assertMemberRelationships(
     database,
@@ -546,7 +572,7 @@ async function updateMember(database, clanId, id, body) {
     database`
       UPDATE members
       SET full_name = ${input.full_name}, familiar_name = ${input.familiar_name},
-          gender = ${input.gender}, clan_relation = ${input.clan_relation},
+          gender = ${input.gender}, clan_relation = ${nextInput.clan_relation},
           birth_year = ${input.birth_year}, birth_date = ${input.birth_date},
           sibling_order = ${input.sibling_order},
           life_status = ${input.life_status}, death_year = ${input.death_year},
@@ -562,13 +588,32 @@ async function updateMember(database, clanId, id, body) {
           biography = ${input.biography}, updated_at = CURRENT_TIMESTAMP
       WHERE id = ${id}
     `,
-    database`DELETE FROM member_parents WHERE child_id = ${id}`,
-    database`DELETE FROM member_spouses WHERE member_a_id = ${id} OR member_b_id = ${id}`,
+    ...(shared
+      ? [
+          database`
+            UPDATE member_clans SET clan_relation = ${input.clan_relation}
+            WHERE member_id = ${id} AND clan_id = ${clanId}
+          `,
+        ]
+      : []),
+    // Only links to people in this clan are replaced; links in other clans stay.
+    database`
+      DELETE FROM member_parents
+      WHERE child_id = ${id} AND parent_id IN (SELECT id FROM members WHERE clan_id = ${clanId} UNION SELECT member_id FROM member_clans WHERE clan_id = ${clanId})
+    `,
+    database`
+      DELETE FROM member_spouses
+      WHERE (member_a_id = ${id} AND member_b_id IN (SELECT id FROM members WHERE clan_id = ${clanId} UNION SELECT member_id FROM member_clans WHERE clan_id = ${clanId}))
+         OR (member_b_id = ${id} AND member_a_id IN (SELECT id FROM members WHERE clan_id = ${clanId} UNION SELECT member_id FROM member_clans WHERE clan_id = ${clanId}))
+    `,
     ...siblingOrderUpdates,
     ...nextInput.parentIds.map(
-      (parentId, index) => database`
+      (parentId) => database`
         INSERT INTO member_parents (child_id, parent_id, parent_order)
-        VALUES (${id}, ${parentId}, ${index + 1})
+        VALUES (
+          ${id}, ${parentId},
+          (SELECT COALESCE(MAX(parent_order), 0) + 1 FROM member_parents WHERE child_id = ${id})
+        )
       `,
     ),
     ...nextInput.spouseIds.map(
@@ -648,17 +693,66 @@ async function reorderSiblings(database, clanId, body) {
   );
 }
 
+/** In the home clan this deletes the person everywhere; in a shared clan it only removes them from it. */
 async function deleteMember(database, clanId, id) {
   uuid(id, 'Member ID');
-  const result = await database`
+  const unshared = await database`
+    DELETE FROM member_clans WHERE member_id = ${id} AND clan_id = ${clanId}
+    RETURNING member_id
+  `;
+  if (unshared.length > 0) return;
+  const home = await database`
     DELETE FROM members WHERE id = ${id} AND clan_id = ${clanId} RETURNING id
   `;
-  if (result.length === 0) {
+  if (home.length === 0) {
     throw Object.assign(new Error('Member not found'), {
       status: 404,
       code: 'NOT_FOUND',
     });
   }
+}
+
+/** Adds a member from another clan to this one; the record stays shared. */
+async function shareMember(database, clanId, body) {
+  const memberId = uuid(body?.memberId, 'memberId');
+  const clanRelation = body?.clanRelation;
+  if (!['lineage', 'marriage'].includes(clanRelation)) {
+    throw httpError(
+      422,
+      'VALIDATION_ERROR',
+      'clanRelation must be lineage or marriage',
+    );
+  }
+  const [member] =
+    await database`SELECT clan_id FROM members WHERE id = ${memberId}`;
+  if (!member) throw httpError(404, 'NOT_FOUND', 'Member not found');
+  if (String(member.clan_id) === clanId) {
+    throw httpError(
+      409,
+      'ALREADY_IN_CLAN',
+      'The member is already in this clan',
+    );
+  }
+  try {
+    await database.transaction([
+      database`
+        INSERT INTO member_clans (member_id, clan_id, clan_relation)
+        VALUES (${memberId}, ${clanId}, ${clanRelation})
+      `,
+    ]);
+  } catch (error) {
+    if (/UNIQUE|PRIMARY KEY/i.test(String(error?.message))) {
+      throw httpError(
+        409,
+        'ALREADY_IN_CLAN',
+        'The member is already in this clan',
+      );
+    }
+    throw error;
+  }
+  return (await getClanData(database, clanId)).members.find(
+    (item) => item.id === memberId,
+  );
 }
 
 async function resolveEventLocation(database, clanId, input) {
@@ -1124,6 +1218,20 @@ async function handleAgentRequest(request, response, url, database) {
     sendJson(response, 200, await listClansWithCounts(database), origin);
     return true;
   }
+  const shareMatch = url.pathname.match(
+    /^\/api\/agent\/clans\/([^/]+)\/shared-members$/,
+  );
+  if (shareMatch && request.method === 'POST') {
+    const clanId = decodeURIComponent(shareMatch[1]);
+    await assertClanExists(database, clanId);
+    const member = await shareMember(
+      database,
+      clanId,
+      await readJsonBody(request),
+    );
+    sendJson(response, 201, member, origin);
+    return true;
+  }
   const match = url.pathname.match(
     /^\/api\/agent\/clans\/([^/]+)\/members(?:\/([^/]+))?$/,
   );
@@ -1337,6 +1445,20 @@ async function handleAdminRequest(
       sendJson(response, 200, { deleted: true }, request.headers.origin);
       return true;
     }
+  }
+
+  if (
+    url.pathname === '/api/admin/shared-members' &&
+    request.method === 'POST'
+  ) {
+    const clanId = requireClanId(await adminClanId(url, database));
+    const member = await shareMember(
+      database,
+      clanId,
+      await readJsonBody(request),
+    );
+    sendJson(response, 201, member, request.headers.origin);
+    return true;
   }
 
   const memberMatch = url.pathname.match(
