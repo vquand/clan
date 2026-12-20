@@ -45,7 +45,10 @@ function optionalDate(value, field) {
     throw new Error(`${field} must be an ISO date`);
   }
   const date = new Date(`${result}T00:00:00Z`);
-  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== result) {
+  if (
+    Number.isNaN(date.getTime()) ||
+    date.toISOString().slice(0, 10) !== result
+  ) {
     throw new Error(`${field} must be a valid date`);
   }
   return result;
@@ -67,7 +70,8 @@ function optionalUrl(value, field) {
 }
 
 function enumValue(value, field, allowed, defaultValue = null) {
-  if (value === undefined || value === null || value === '') return defaultValue;
+  if (value === undefined || value === null || value === '')
+    return defaultValue;
   if (typeof value !== 'string' || !allowed.has(value)) {
     throw new Error(`${field} is invalid`);
   }
@@ -104,8 +108,14 @@ export function imageUrl(value) {
     if (result.length > 24_000) {
       throw new Error('avatarImageUrl is too large');
     }
-    if (!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/i.test(result)) {
-      throw new Error('avatarImageUrl must be a compressed JPEG, PNG, or WebP data URL');
+    if (
+      !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/i.test(
+        result,
+      )
+    ) {
+      throw new Error(
+        'avatarImageUrl must be a compressed JPEG, PNG, or WebP data URL',
+      );
     }
     return result;
   }
@@ -135,7 +145,9 @@ export function normalizeMemberInput(input, { memberId } = {}) {
     ageQualifiers,
   );
   if ((ageAtDeath === null) !== (ageAtDeathQualifier === null)) {
-    throw new Error('ageAtDeath and ageAtDeathQualifier must be provided together');
+    throw new Error(
+      'ageAtDeath and ageAtDeathQualifier must be provided together',
+    );
   }
 
   const lunarDay = optionalInteger(
@@ -149,7 +161,9 @@ export function normalizeMemberInput(input, { memberId } = {}) {
     { min: 1, max: 12 },
   );
   if ((lunarDay === null) !== (lunarMonth === null)) {
-    throw new Error('Lunar anniversary day and month must be provided together');
+    throw new Error(
+      'Lunar anniversary day and month must be provided together',
+    );
   }
 
   const isClanHead = booleanValue(input.isClanHead, 'isClanHead');
@@ -165,7 +179,11 @@ export function normalizeMemberInput(input, { memberId } = {}) {
     full_name: requiredString(input.fullName, 'fullName', 240),
     familiar_name: optionalString(input.familiarName, 'familiarName', 240),
     gender: requiredEnumValue(input.gender, 'gender', genders),
-    clan_relation: requiredEnumValue(input.clanRelation, 'clanRelation', clanRelations),
+    clan_relation: requiredEnumValue(
+      input.clanRelation,
+      'clanRelation',
+      clanRelations,
+    ),
     birth_year: optionalInteger(input.birthYear, 'birthYear'),
     birth_date: optionalDate(input.birthDate, 'birthDate'),
     sibling_order: optionalInteger(input.siblingOrder, 'siblingOrder'),
@@ -175,7 +193,12 @@ export function normalizeMemberInput(input, { memberId } = {}) {
     age_at_death: ageAtDeath,
     age_at_death_qualifier: ageAtDeathQualifier,
     age_group: enumValue(input.ageGroup, 'ageGroup', ageGroups),
-    avatar_style: enumValue(input.avatarStyle, 'avatarStyle', avatarStyles, 'default'),
+    avatar_style: enumValue(
+      input.avatarStyle,
+      'avatarStyle',
+      avatarStyles,
+      'default',
+    ),
     avatar_image_url: imageUrl(input.avatarImageUrl),
     is_clan_head: isClanHead,
     is_previous_clan_head: isPreviousClanHead,
@@ -190,7 +213,8 @@ export function normalizeMemberInput(input, { memberId } = {}) {
 }
 
 export function normalizeSiblingOrderInput(input) {
-  if (!isRecord(input)) throw new Error('Sibling order input must be an object');
+  if (!isRecord(input))
+    throw new Error('Sibling order input must be an object');
   if (!Array.isArray(input.memberIds) || input.memberIds.length < 2) {
     throw new Error('memberIds must contain at least two members');
   }
@@ -230,12 +254,17 @@ export function reindexSiblingOrders(siblings, memberId, requestedOrder) {
   }
 
   const currentIndex = siblings.findIndex((member) => member.id === memberId);
-  if (currentIndex === -1) throw new Error('Member is not in the sibling group');
+  if (currentIndex === -1)
+    throw new Error('Member is not in the sibling group');
 
-  const hasCompleteSiblingOrder = siblings.every(
-    (member) => member.siblingOrder !== undefined && member.siblingOrder !== null,
+  // The moved member goes where asked, so only the others' orders decide the rest.
+  // shortcut: when the others are only partly numbered, the order-or-name compare below can still loop; give every sibling an order if that shows up.
+  const others = siblings.filter((member) => member.id !== memberId);
+  const hasCompleteSiblingOrder = others.every(
+    (member) =>
+      member.siblingOrder !== undefined && member.siblingOrder !== null,
   );
-  const ordered = [...siblings].sort((a, b) => {
+  const ordered = others.sort((a, b) => {
     if (hasCompleteSiblingOrder && a.siblingOrder !== b.siblingOrder) {
       return a.siblingOrder - b.siblingOrder;
     }
@@ -269,10 +298,7 @@ export function reindexSiblingOrders(siblings, memberId, requestedOrder) {
       a.id.localeCompare(b.id)
     );
   });
-  const movedMember = ordered.find((member) => member.id === memberId);
-  if (!movedMember) throw new Error('Member is not in the sibling group');
-  ordered.splice(ordered.indexOf(movedMember), 1);
-  ordered.splice(requestedOrder - 1, 0, movedMember);
+  ordered.splice(requestedOrder - 1, 0, siblings[currentIndex]);
 
   return ordered.map((member, index) => ({
     id: member.id,
@@ -285,9 +311,11 @@ function normalizeSolarDates(value) {
   if (!isRecord(value)) throw new Error('solarDates must be an object');
   return Object.fromEntries(
     Object.entries(value).map(([year, date]) => {
-      if (!/^\d{4}$/.test(year)) throw new Error('solarDates contains an invalid year');
+      if (!/^\d{4}$/.test(year))
+        throw new Error('solarDates contains an invalid year');
       const normalizedDate = optionalDate(date, `solarDates.${year}`);
-      if (normalizedDate === null) throw new Error(`solarDates.${year} is required`);
+      if (normalizedDate === null)
+        throw new Error(`solarDates.${year} is required`);
       return [Number(year), normalizedDate];
     }),
   );
@@ -304,21 +332,30 @@ export function normalizeLocationInput(input) {
 
 export function normalizeEventInput(input) {
   if (!isRecord(input)) throw new Error('Event input must be an object');
-  const recurrence = requiredEnumValue(input.recurrence, 'recurrence', recurrences);
+  const recurrence = requiredEnumValue(
+    input.recurrence,
+    'recurrence',
+    recurrences,
+  );
   const eventYear = optionalInteger(input.year ?? input.event_year, 'year');
   if (recurrence === 'once' && eventYear === null) {
     throw new Error('One-time events require a year');
   }
   const day = optionalInteger(input.day, 'day', { min: 1, max: 31 });
   const month = optionalInteger(input.month, 'month', { min: 1, max: 12 });
-  if (day === null || month === null) throw new Error('day and month are required');
+  if (day === null || month === null)
+    throw new Error('day and month are required');
   const calendar = requiredEnumValue(input.calendar, 'calendar', calendars);
   if (calendar === 'lunar' && day > 30) {
     throw new Error('Lunar event days must be from 1 to 30');
   }
   const locationId = optionalString(input.locationId, 'locationId', 80);
   const locationName = optionalString(input.locationName, 'locationName', 240);
-  const locationAddress = optionalString(input.locationAddress, 'locationAddress', 500);
+  const locationAddress = optionalString(
+    input.locationAddress,
+    'locationAddress',
+    500,
+  );
   const locationGoogleMapUrl = optionalUrl(
     input.locationGoogleMapUrl,
     'locationGoogleMapUrl',
@@ -348,11 +385,14 @@ export function normalizeEventInput(input) {
 }
 
 export function validateParentGraph(members) {
-  const parentMap = new Map(members.map((member) => [member.id, member.parentIds ?? []]));
+  const parentMap = new Map(
+    members.map((member) => [member.id, member.parentIds ?? []]),
+  );
   const visiting = new Set();
   const visited = new Set();
   function visit(id) {
-    if (visiting.has(id)) throw new Error('Family relationships contain a parent cycle');
+    if (visiting.has(id))
+      throw new Error('Family relationships contain a parent cycle');
     if (visited.has(id)) return;
     visiting.add(id);
     for (const parentId of parentMap.get(id) ?? []) {

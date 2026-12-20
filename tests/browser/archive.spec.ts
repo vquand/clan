@@ -465,6 +465,20 @@ test('member search, profile, tree, and calendar work without browser errors', a
   await expect(
     page.locator('.person-pill').filter({ hasText: 'Nguyễn Văn An' }),
   ).not.toHaveClass(/person-pill--(lineage|marriage)/);
+  // In a couple, an arrow points from the one who married in to the one born in.
+  const unionMark = (name: string) =>
+    page
+      .locator('.couple-node')
+      .filter({ hasText: name })
+      .locator('.union-mark')
+      .first();
+  await expect(unionMark('Trần Thị Mai').locator('svg')).toHaveClass(
+    /lucide-arrow-left/,
+  );
+  await expect(unionMark('Phạm Quốc Hòa').locator('svg')).toHaveClass(
+    /lucide-arrow-right/,
+  );
+  await expect(page.locator('.member-legend').first()).toContainText('Dâu, rể');
   await expect(
     page
       .locator('.couple-node')

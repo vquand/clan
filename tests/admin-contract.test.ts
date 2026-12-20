@@ -190,6 +190,22 @@ void test('shifts later siblings when a member moves to an earlier rank', () => 
   );
 });
 
+void test("keeps the siblings' orders when a member without one joins them", () => {
+  // Alphabetical, as the server lists them; this input used to come out Hồng, An, Yên.
+  const siblings = [
+    { id: 'an', fullName: 'An', siblingOrder: 3 },
+    { id: 'hong', fullName: 'Hồng', siblingOrder: 2 },
+    { id: 'hanh', fullName: 'Nguyễn Thị Hạnh' },
+    { id: 'thai', fullName: 'Thái', siblingOrder: 5 },
+    { id: 'tuyet', fullName: 'Tuyết', siblingOrder: 4 },
+    { id: 'yen', fullName: 'Yên', siblingOrder: 1 },
+  ];
+  assert.deepEqual(
+    reindexSiblingOrders(siblings, 'hanh', 6).map(({ id }) => id),
+    ['yen', 'hong', 'an', 'tuyet', 'thai', 'hanh'],
+  );
+});
+
 void test('promotes a replacement and records the outgoing clan head', () => {
   assert.deepEqual(
     resolveClanHeadChange({
