@@ -1726,3 +1726,67 @@ test('the browser tab shows the open clan name and picture', async ({
     /\/icons\/icon-192\.png$/,
   );
 });
+
+test('signing out clears the offline copy even when the request fails', async ({
+  page,
+}) => {
+  await page.route('**/api/clan*', async (route) => {
+    await route.fulfill({
+      json: {
+        members,
+        events: clanEvents,
+        viewer: { role: 'account', name: 'Chi' },
+      },
+    });
+  });
+  await page.route('**/api/admin/session', async (route) => {
+    await route.fulfill({ json: { authenticated: false } });
+  });
+  // No network for the sign-out request.
+  await page.route('**/api/guest/logout', (route) => route.abort());
+
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('data-app-ready', 'true');
+  await expect
+    .poll(() =>
+      page.evaluate(() => localStorage.getItem('clan-data-cache-v1') !== null),
+    )
+    .toBe(true);
+
+  await page.getByRole('button', { name: 'Đăng xuất' }).click();
+
+  await expect(page.locator('#guest-title')).toBeVisible();
+  expect(
+    await page.evaluate(() => localStorage.getItem('clan-data-cache-v1')),
+  ).toBeNull();
+});
+
+test('root with no clans still sees the empty clan list offline', async ({
+  page,
+}) => {
+  await page.route('**/api/clan*', async (route) => {
+    await route.fulfill({
+      json: {
+        members: [],
+        events: [],
+        clans: [],
+        viewer: { role: 'root', name: null },
+      },
+    });
+  });
+  await page.route('**/api/admin/session', async (route) => {
+    await route.fulfill({ json: { authenticated: true } });
+  });
+  await page.goto('/');
+  await expect(page.getByText('Chưa có dòng họ nào.')).toBeVisible();
+
+  await page.unroute('**/api/clan*');
+  await page.route('**/api/clan*', (route) =>
+    route.abort('internetdisconnected'),
+  );
+  await page.reload();
+  await expect(page.getByText('Chưa có dòng họ nào.')).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Không gian root' }),
+  ).toBeVisible();
+});

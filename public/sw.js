@@ -47,7 +47,7 @@ async function refreshRequest(request, cacheKey = request) {
   return response;
 }
 
-// On a weak signal, show the saved page after this long; the network reply still updates it.
+// On a weak signal, show the saved page after this long; the late network reply still refreshes the saved copy for next time.
 const NETWORK_TIMEOUT_MS = 1500;
 
 // Every page path (`/`, `/root/...`, `/clan/<id>`) is the same app page: keep one copy under `/`.

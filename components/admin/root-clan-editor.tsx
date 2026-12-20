@@ -66,7 +66,8 @@ function genderLabel(member: Member, locale: Locale) {
 function statusLabel(member: Member, locale: Locale) {
   if (member.status === 'living') return translate(locale, 'living');
   if (member.status === 'deceased') return translate(locale, 'deceased');
-  return translate(locale, 'unknown');
+  if (member.status === 'unknown') return translate(locale, 'unknown');
+  return '—';
 }
 
 function eventTypeLabel(event: ClanEvent, locale: Locale) {
@@ -438,7 +439,7 @@ export function RootClanEditor({
                 <TableHead>{translate(locale, 'colEventTitle')}</TableHead>
                 <TableHead>{translate(locale, 'colEventType')}</TableHead>
                 <TableHead>{translate(locale, 'colEventDate')}</TableHead>
-                <TableHead>{translate(locale, 'tabLocations')}</TableHead>
+                <TableHead>{translate(locale, 'eventLocation')}</TableHead>
                 <TableHead className="root-grid__actions">
                   {translate(locale, 'colActions')}
                 </TableHead>
@@ -521,7 +522,7 @@ export function RootClanEditor({
           <Table className="root-grid">
             <TableHeader>
               <TableRow>
-                <TableHead>{translate(locale, 'colName')}</TableHead>
+                <TableHead>{translate(locale, 'colPlaceName')}</TableHead>
                 <TableHead>{translate(locale, 'colAddress')}</TableHead>
                 <TableHead>Google Maps</TableHead>
                 <TableHead className="root-grid__actions">
@@ -533,7 +534,7 @@ export function RootClanEditor({
               {data && locations.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={4}>
-                    {translate(locale, 'noLocation')}
+                    {translate(locale, 'rootNoLocations')}
                   </TableCell>
                 </TableRow>
               )}

@@ -38,7 +38,7 @@ Calendar apps cannot send login cookies, so the link carries a signed token: `GE
 
 The archive holds several clans. The admin account (`ADMIN_USERNAME` / `ADMIN_PASSWORD`) is **root**: it opens every clan, edits members, events and locations, and manages clans and accounts in the **root space** (**Không gian root**). Root signs in with **Đăng nhập root** on the sign-in screen or at the bottom of an archive; in an archive, **Về không gian root** goes back.
 
-- **Pages.** `/` lists the clans the viewer may open, or opens the clan straight away when there is only one. `/clan/<id>` is one clan's read-only archive. `/root/clans` and `/root/accounts` are the root space's tabs, and `/root/clan/<id>/edit` is root's editor for one clan, with sections for members, sibling order, events and locations. Other `/root/...` paths show the 404 page.
+- **Pages.** `/` lists the clans the viewer may open, or opens the clan straight away when there is only one. `/clan/<id>` is one clan's read-only archive. `/root` (same as `/root/clans`) and `/root/accounts` are the root space's tabs, and `/root/clan/<id>/edit` is root's editor for one clan, with sections for members, sibling order, events and locations. Other `/root/...` paths show the 404 page.
 
 - **Clans.** Root creates, renames and deletes clans. Deleting a clan removes its members, events and locations and cannot be undone. Name a clan by its family name (for example `Đỗ Văn`); the title then reads "Họ Đỗ Văn". Migration `0002_multi_clan.sql` moves all existing records into one clan named `Default clan`, which keeps showing `CLAN_DISPLAY_NAME` until root renames it.
 - **Member CRUD is root-only.** Root edits a clan in its editor (**Chỉnh sửa** on the clan's row); the archive itself is read-only for everyone. The clan picker in an archive's header switches clans. Relationships (parents, spouses, event members) cannot cross clans, and each clan has its own clan head and location names.
@@ -151,7 +151,7 @@ Page loads try the network first, so a new deployment shows at once; the saved
 page is the fallback when there is no connection or the network takes longer
 than 1.5 seconds. Only an HTML page replaces
 the saved page. The first visit still needs the network. Offline, the app shows
-the last clan opened and the clan list from the last sign-in; signing out, or
+the last clan opened and the clan list from the last online visit; signing out, or
 losing access to the archive, removes that offline copy from the device. Clan API requests, guest/admin
 sessions, and all data mutations remain network-only and are never cached by
 the service worker.
