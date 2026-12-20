@@ -740,6 +740,60 @@ void test('Root manages clans and password accounts, and each account reads only
   );
 });
 
+void test('Each sign-in and sign-out ends the other session, so a browser is one identity', async (t) => {
+  const { sqlite, binding } = database();
+  t.after(() => sqlite.close());
+  const env = {
+    DB: binding,
+    GUEST_PASSWORD: 'family-password',
+    ADMIN_USERNAME: 'admin',
+    ADMIN_PASSWORD: 'admin-password',
+    ADMIN_SESSION_SECRET: 'test-secret',
+    ASSETS: { fetch: async () => new Response('static shell') },
+  };
+  const post = (path: string, body?: unknown) =>
+    worker.fetch(
+      new Request(`https://clan.example${path}`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'cf-connecting-ip': '192.0.2.40',
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      }),
+      env,
+    );
+  const cookies = (response: Response) =>
+    response.headers.getSetCookie().map((cookie) => cookie.split(';')[0]);
+  const cleared = (response: Response, name: string) =>
+    response.headers
+      .getSetCookie()
+      .some(
+        (cookie) => cookie.startsWith(`${name}=;`) && /Max-Age=0/.test(cookie),
+      );
+
+  const reader = await post('/api/guest/login', {
+    password: 'family-password',
+  });
+  assert.equal(reader.status, 200);
+  assert.match(cookies(reader)[0], /^clan_guest_session=.+/);
+  assert.ok(cleared(reader, 'clan_admin_session'));
+
+  const root = await post('/api/admin/login', {
+    username: 'admin',
+    password: 'admin-password',
+  });
+  assert.equal(root.status, 200);
+  assert.match(cookies(root)[0], /^clan_admin_session=.+/);
+  assert.ok(cleared(root, 'clan_guest_session'));
+
+  for (const path of ['/api/guest/logout', '/api/admin/logout']) {
+    const out = await post(path);
+    assert.ok(cleared(out, 'clan_guest_session'), path);
+    assert.ok(cleared(out, 'clan_admin_session'), path);
+  }
+});
+
 void test('Worker serves the app page for client-routed paths', async () => {
   const seen: string[] = [];
   const env = {

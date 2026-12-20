@@ -987,24 +987,26 @@ async function handleGuestRequest(
     }
     await loginLimiter.clear(request, 'guest');
     sendJson(response, 200, { authenticated: true }, request.headers.origin, {
-      'set-cookie': cookieHeader(
-        GUEST_SESSION_COOKIE,
-        token,
-        GUEST_SESSION_TTL_SECONDS,
-        secureRequest(request, env),
-      ),
+      'set-cookie': [
+        cookieHeader(
+          GUEST_SESSION_COOKIE,
+          token,
+          GUEST_SESSION_TTL_SECONDS,
+          secureRequest(request, env),
+        ),
+        // One identity per browser: a reader sign-in ends any root session.
+        cookieHeader(ADMIN_SESSION_COOKIE, '', 0, secureRequest(request, env)),
+      ],
     });
     return true;
   }
 
   if (url.pathname === '/api/guest/logout' && request.method === 'POST') {
     sendJson(response, 200, { authenticated: false }, request.headers.origin, {
-      'set-cookie': cookieHeader(
-        GUEST_SESSION_COOKIE,
-        '',
-        0,
-        secureRequest(request, env),
-      ),
+      'set-cookie': [
+        cookieHeader(GUEST_SESSION_COOKIE, '', 0, secureRequest(request, env)),
+        cookieHeader(ADMIN_SESSION_COOKIE, '', 0, secureRequest(request, env)),
+      ],
     });
     return true;
   }
@@ -1147,24 +1149,26 @@ async function handleAdminRequest(
     await loginLimiter.clear(request, 'admin');
     const token = createSessionToken(config.username, config.sessionSecret);
     sendJson(response, 200, { authenticated: true }, request.headers.origin, {
-      'set-cookie': cookieHeader(
-        ADMIN_SESSION_COOKIE,
-        token,
-        ADMIN_SESSION_TTL_SECONDS,
-        secureRequest(request, env),
-      ),
+      'set-cookie': [
+        cookieHeader(
+          ADMIN_SESSION_COOKIE,
+          token,
+          ADMIN_SESSION_TTL_SECONDS,
+          secureRequest(request, env),
+        ),
+        // One identity per browser: a root sign-in ends any reader session.
+        cookieHeader(GUEST_SESSION_COOKIE, '', 0, secureRequest(request, env)),
+      ],
     });
     return true;
   }
 
   if (url.pathname === '/api/admin/logout' && request.method === 'POST') {
     sendJson(response, 200, { authenticated: false }, request.headers.origin, {
-      'set-cookie': cookieHeader(
-        ADMIN_SESSION_COOKIE,
-        '',
-        0,
-        secureRequest(request, env),
-      ),
+      'set-cookie': [
+        cookieHeader(ADMIN_SESSION_COOKIE, '', 0, secureRequest(request, env)),
+        cookieHeader(GUEST_SESSION_COOKIE, '', 0, secureRequest(request, env)),
+      ],
     });
     return true;
   }
