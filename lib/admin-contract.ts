@@ -70,6 +70,15 @@ export interface RootAccount {
   clanIds: string[];
 }
 
+/** A root-issued API key; `key` is present only in the create response. */
+export interface RootApiKey {
+  id: string;
+  name: string;
+  clanId: string;
+  createdAt: string;
+  key?: string;
+}
+
 export interface RootAccountInput {
   name?: string;
   password?: string;

@@ -740,6 +740,234 @@ void test('Root manages clans and password accounts, and each account reads only
   );
 });
 
+void test('Root issues clan API keys and agents manage only that clan members', async (t) => {
+  const { sqlite, binding } = database();
+  t.after(() => sqlite.close());
+  const env = {
+    DB: binding,
+    ADMIN_USERNAME: 'admin',
+    ADMIN_PASSWORD: 'admin-password',
+    ADMIN_SESSION_SECRET: 'test-secret',
+    ASSETS: { fetch: async () => new Response('static shell') },
+  };
+  const request = (
+    path: string,
+    method = 'GET',
+    body?: unknown,
+    headers: Record<string, string> = {},
+  ) =>
+    worker.fetch(
+      new Request(`https://clan.example${path}`, {
+        method,
+        headers: {
+          'content-type': 'application/json',
+          'cf-connecting-ip': '192.0.2.30',
+          ...headers,
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      }),
+      env,
+    );
+  const json = async (response: Response, status = 200) => {
+    assert.equal(response.status, status, await response.clone().text());
+    return response.json();
+  };
+  const login = await request('/api/admin/login', 'POST', {
+    username: 'admin',
+    password: 'admin-password',
+  });
+  const root = { cookie: login.headers.get('set-cookie')!.split(';')[0] };
+  const other = await json(
+    await request('/api/admin/clans', 'POST', { name: 'Other' }, root),
+    201,
+  );
+  const [defaultClan] = await json(
+    await request('/api/admin/clans', 'GET', undefined, root),
+  );
+
+  // Only root manages keys; the key comes back once and only its hash is stored.
+  assert.equal((await request('/api/admin/api-keys')).status, 401);
+  const created = await json(
+    await request(
+      '/api/admin/api-keys',
+      'POST',
+      { name: 'Agent', clanId: defaultClan.id },
+      root,
+    ),
+    201,
+  );
+  assert.match(created.key, /^clan_[A-Za-z0-9_-]{43}$/);
+  const listed = await json(
+    await request('/api/admin/api-keys', 'GET', undefined, root),
+  );
+  assert.deepEqual(listed, [
+    {
+      id: created.id,
+      name: 'Agent',
+      clanId: defaultClan.id,
+      createdAt: created.createdAt,
+    },
+  ]);
+  assert.equal(
+    JSON.stringify(sqlite.prepare('SELECT * FROM api_keys').all()).includes(
+      created.key,
+    ),
+    false,
+  );
+
+  const agent = { authorization: `Bearer ${created.key}` };
+  assert.equal((await request('/api/agent/members')).status, 401);
+  assert.equal(
+    (
+      await request('/api/agent/members', 'GET', undefined, {
+        authorization: 'Bearer clan_wrong',
+      })
+    ).status,
+    401,
+  );
+  // An admin session is not an API key.
+  assert.equal(
+    (await request('/api/agent/members', 'GET', undefined, root)).status,
+    401,
+  );
+
+  const add = async (fullName: string, clanId?: string) =>
+    json(
+      await request(
+        clanId ? `/api/admin/members?clan=${clanId}` : '/api/agent/members',
+        'POST',
+        {
+          fullName,
+          gender: 'male',
+          clanRelation: 'lineage',
+          parentIds: [],
+          spouseIds: [],
+        },
+        clanId ? root : agent,
+      ),
+      201,
+    );
+  const father = await add('Đỗ Văn Tiến');
+  await add('Nguyễn Thị Lan');
+  await add('Đỗ Văn Khác', other.id);
+
+  const search = await json(
+    await request(
+      '/api/agent/members?q=do%20van%20tien',
+      'GET',
+      undefined,
+      agent,
+    ),
+  );
+  assert.equal(search.clan.id, defaultClan.id);
+  assert.equal(search.total, 2);
+  assert.deepEqual(
+    search.members.map((member: { fullName: string }) => member.fullName),
+    ['Đỗ Văn Tiến'],
+  );
+
+  const updated = await json(
+    await request(
+      `/api/agent/members/${father.id}`,
+      'PATCH',
+      { familiarName: 'Ông Tiến' },
+      agent,
+    ),
+  );
+  assert.equal(updated.familiarName, 'Ông Tiến');
+  assert.equal(updated.fullName, 'Đỗ Văn Tiến');
+  assert.equal(
+    (
+      await json(
+        await request(
+          `/api/agent/members/${father.id}`,
+          'GET',
+          undefined,
+          agent,
+        ),
+      )
+    ).familiarName,
+    'Ông Tiến',
+  );
+
+  // The key cannot reach another clan's member.
+  const [stranger] = (
+    await json(
+      await request(`/api/admin/data?clan=${other.id}`, 'GET', undefined, root),
+    )
+  ).members;
+  assert.equal(
+    (
+      await request(
+        `/api/agent/members/${stranger.id}`,
+        'PATCH',
+        { familiarName: 'x' },
+        agent,
+      )
+    ).status,
+    404,
+  );
+  assert.equal(
+    (
+      await request(
+        `/api/agent/members/${stranger.id}`,
+        'DELETE',
+        undefined,
+        agent,
+      )
+    ).status,
+    404,
+  );
+
+  await json(
+    await request(
+      `/api/agent/members/${father.id}`,
+      'DELETE',
+      undefined,
+      agent,
+    ),
+  );
+  assert.equal(
+    (await request(`/api/agent/members/${father.id}`, 'GET', undefined, agent))
+      .status,
+    404,
+  );
+
+  // Revoking the key, or deleting its clan, locks the agent out.
+  await json(
+    await request(
+      `/api/admin/api-keys/${created.id}`,
+      'DELETE',
+      undefined,
+      root,
+    ),
+  );
+  assert.equal(
+    (await request('/api/agent/members', 'GET', undefined, agent)).status,
+    401,
+  );
+  const second = await json(
+    await request(
+      '/api/admin/api-keys',
+      'POST',
+      { name: 'Other agent', clanId: other.id },
+      root,
+    ),
+    201,
+  );
+  await json(
+    await request(`/api/admin/clans/${other.id}`, 'DELETE', undefined, root),
+  );
+  assert.equal(
+    (
+      await request('/api/agent/members', 'GET', undefined, {
+        authorization: `Bearer ${second.key}`,
+      })
+    ).status,
+    401,
+  );
+});
+
 void test('Worker serves the app page for client-routed paths', async () => {
   const seen: string[] = [];
   const env = {
@@ -753,6 +981,7 @@ void test('Worker serves the app page for client-routed paths', async () => {
   for (const path of [
     '/root',
     '/root/accounts',
+    '/root/keys',
     '/root/clan/abc/edit',
     '/clan/abc',
     '/missing',
@@ -761,6 +990,7 @@ void test('Worker serves the app page for client-routed paths', async () => {
   ])
     await worker.fetch(new Request(`https://clan.example${path}`), env);
   assert.deepEqual(seen, [
+    '/',
     '/',
     '/',
     '/',

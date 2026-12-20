@@ -1,4 +1,4 @@
-import { createHmac, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 
 import {
   ADMIN_SESSION_COOKIE,
@@ -342,6 +342,7 @@ export async function deleteClan(database, id) {
     database`DELETE FROM members WHERE clan_id = ${id}`,
     database`DELETE FROM clan_locations WHERE clan_id = ${id}`,
     database`DELETE FROM account_clans WHERE clan_id = ${id}`,
+    database`DELETE FROM api_keys WHERE clan_id = ${id}`,
     database`DELETE FROM clans WHERE id = ${id}`,
   ]);
 }
@@ -459,4 +460,73 @@ export async function deleteAccount(database, id) {
     await database`DELETE FROM accounts WHERE id = ${id} RETURNING id`;
   if (result.length === 0)
     throw httpError(404, 'NOT_FOUND', 'Account not found');
+}
+
+// API keys: one clan each, for agents that manage that clan's members.
+
+const API_KEY_PREFIX = 'clan_';
+
+// Keys carry 256 random bits, so a plain SHA-256 is enough to store them.
+function apiKeyHash(key) {
+  return createHash('sha256').update(key).digest('hex');
+}
+
+function apiKeySummary(row) {
+  return {
+    id: String(row.id),
+    name: row.name,
+    clanId: String(row.clan_id),
+    createdAt: String(row.created_at),
+  };
+}
+
+export async function listApiKeys(database) {
+  const rows = await database`
+    SELECT id, name, clan_id, created_at FROM api_keys
+    ORDER BY created_at, name, id
+  `;
+  return rows.map(apiKeySummary);
+}
+
+/** Returns the new key once, in `key`; only its hash is stored. */
+export async function createApiKey(database, body) {
+  const name = normalizeName(body?.name, 'Key name');
+  const clanId = assertUuid(body?.clanId, 'Clan ID');
+  await assertClanExists(database, clanId);
+  const id = randomUUID();
+  const key = API_KEY_PREFIX + randomBytes(32).toString('base64url');
+  await database.transaction([
+    database`
+      INSERT INTO api_keys (id, name, clan_id, key_hash)
+      VALUES (${id}, ${name}, ${clanId}, ${apiKeyHash(key)})
+    `,
+  ]);
+  const [row] =
+    await database`SELECT id, name, clan_id, created_at FROM api_keys WHERE id = ${id}`;
+  return { ...apiKeySummary(row), key };
+}
+
+export async function deleteApiKey(database, id) {
+  assertUuid(id, 'Key ID');
+  const result =
+    await database`DELETE FROM api_keys WHERE id = ${id} RETURNING id`;
+  if (result.length === 0) throw httpError(404, 'NOT_FOUND', 'Key not found');
+}
+
+/** The clan a `Bearer clan_…` header grants, or a 401. */
+export async function requestApiKeyClan(request, database) {
+  const match = /^Bearer\s+(\S+)$/i.exec(request.headers.authorization ?? '');
+  const key = match?.[1];
+  if (!database || !key?.startsWith(API_KEY_PREFIX)) {
+    throw httpError(401, 'UNAUTHENTICATED', 'A valid API key is required');
+  }
+  const rows = await database`
+    SELECT clans.id, clans.name, clans.avatar_image_url
+    FROM api_keys JOIN clans ON clans.id = api_keys.clan_id
+    WHERE api_keys.key_hash = ${apiKeyHash(key)}
+  `;
+  if (rows.length === 0) {
+    throw httpError(401, 'UNAUTHENTICATED', 'A valid API key is required');
+  }
+  return clanSummary(rows[0]);
 }

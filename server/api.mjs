@@ -16,14 +16,18 @@ import {
   accountSessionSubject,
   assertClanExists,
   createAccount,
+  createApiKey,
   createClan,
   deleteAccount,
+  deleteApiKey,
   deleteClan,
   findAccountByPassword,
   guestClans,
   hasRootSession,
   httpError,
   listAccounts,
+  listApiKeys,
+  requestApiKeyClan,
   listClans,
   listClansWithCounts,
   resolveViewer,
@@ -40,6 +44,7 @@ import {
   validateParentGraph,
 } from './admin-validation.mjs';
 import { assembleClanData } from './clan-data.mjs';
+import { searchMembers } from './member-search.mjs';
 import {
   createClanHeadChangeEvent,
   resolveClanHeadChange,
@@ -1089,7 +1094,83 @@ async function handleRootRequest(request, response, url, env, database) {
       return true;
     }
   }
+
+  const keyMatch = url.pathname.match(/^\/api\/admin\/api-keys(?:\/([^/]+))?$/);
+  if (keyMatch) {
+    const id = keyMatch[1] ? decodeURIComponent(keyMatch[1]) : null;
+    if (request.method === 'GET' && !id) {
+      sendJson(response, 200, await listApiKeys(database), origin);
+      return true;
+    }
+    if (request.method === 'POST' && !id) {
+      const key = await createApiKey(database, await readJsonBody(request));
+      sendJson(response, 201, key, origin);
+      return true;
+    }
+    if (request.method === 'DELETE' && id) {
+      await deleteApiKey(database, id);
+      sendJson(response, 200, { deleted: true }, origin);
+      return true;
+    }
+  }
   return false;
+}
+
+/** `/api/agent/*`: member CRUD for the one clan a root-issued API key grants. */
+async function handleAgentRequest(request, response, url, database) {
+  const match = url.pathname.match(/^\/api\/agent\/members(?:\/([^/]+))?$/);
+  if (!match) return false;
+  const origin = request.headers.origin;
+  const clan = await requestApiKeyClan(request, database);
+  const id = match[1] ? decodeURIComponent(match[1]) : null;
+  if (request.method === 'GET' && !id) {
+    const { members } = await getClanData(database, clan.id);
+    const limit = Number(url.searchParams.get('limit') ?? 20);
+    const found = searchMembers(
+      members,
+      url.searchParams.get('q') ?? '',
+      Number.isInteger(limit) && limit > 0 ? Math.min(limit, 500) : 20,
+    );
+    sendJson(
+      response,
+      200,
+      { clan, total: members.length, members: found },
+      origin,
+    );
+    return true;
+  }
+  if (request.method === 'GET' && id) {
+    const { members } = await getClanData(database, clan.id);
+    const member = members.find((item) => item.id === id);
+    if (!member) throw httpError(404, 'NOT_FOUND', 'Member not found');
+    sendJson(response, 200, member, origin);
+    return true;
+  }
+  if (request.method === 'POST' && !id) {
+    const member = await createMember(
+      database,
+      clan.id,
+      await readJsonBody(request),
+    );
+    sendJson(response, 201, member, origin);
+    return true;
+  }
+  if (request.method === 'PATCH' && id) {
+    const member = await updateMember(
+      database,
+      clan.id,
+      id,
+      await readJsonBody(request),
+    );
+    sendJson(response, 200, member, origin);
+    return true;
+  }
+  if (request.method === 'DELETE' && id) {
+    await deleteMember(database, clan.id, id);
+    sendJson(response, 200, { deleted: true }, origin);
+    return true;
+  }
+  throw httpError(405, 'METHOD_NOT_ALLOWED', 'Method not allowed');
 }
 
 async function handleAdminRequest(
@@ -1422,6 +1503,7 @@ export function createApiHandler({
         )
       )
         return;
+      if (await handleAgentRequest(request, response, url, database)) return;
 
       if (request.method === 'GET' && url.pathname === '/health') {
         sendJson(response, 200, { status: 'ok' }, requestOrigin);

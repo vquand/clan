@@ -6,6 +6,8 @@ Production runs entirely on Cloudflare: Workers Static Assets serves the static 
 
 See [the Cloudflare migration and setup guide](docs/cloudflare-migration.md) for account resources, the Neon transfer, deployment, verification, and rollback.
 
+The [API reference](docs/api.md) lists every endpoint, including the agent API: root-issued keys that let an AI agent manage one clan's members.
+
 ## Local development
 
 Use Node.js 22.12 or newer within the 22.x release line.

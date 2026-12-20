@@ -20,6 +20,9 @@ async function serveRootSpace(page: Page) {
   await page.route('**/api/admin/accounts', async (route) => {
     await route.fulfill({ json: [] });
   });
+  await page.route('**/api/admin/api-keys', async (route) => {
+    await route.fulfill({ json: [] });
+  });
 }
 
 async function openArchiveFromRootSpace(page: Page) {
@@ -1008,6 +1011,59 @@ test('root sign-in from the archive footer opens the root space, and the archive
   await expect(
     page.getByRole('heading', { name: 'Không gian root' }),
   ).toBeVisible();
+});
+
+test('root creates an API key for one clan, sees it once, and revokes it', async ({
+  page,
+}) => {
+  await serveRootSpace(page);
+  await page.route('**/api/admin/session', async (route) => {
+    await route.fulfill({ json: { authenticated: true } });
+  });
+  let keys: { id: string; name: string; clanId: string; createdAt: string }[] =
+    [];
+  let created: unknown = null;
+  await page.route('**/api/admin/api-keys', async (route) => {
+    if (route.request().method() === 'POST') {
+      created = route.request().postDataJSON();
+      keys = [
+        {
+          id: 'key-1',
+          name: 'Claude',
+          clanId: 'clan-1',
+          createdAt: '2026-12-20 10:00:00',
+        },
+      ];
+      await route.fulfill({
+        status: 201,
+        json: { ...keys[0], key: 'clan_secret-value' },
+      });
+      return;
+    }
+    await route.fulfill({ json: keys });
+  });
+  await page.route('**/api/admin/api-keys/key-1', async (route) => {
+    keys = [];
+    await route.fulfill({ json: { deleted: true } });
+  });
+
+  await page.goto('/root/keys');
+  await expect(page.getByText('Chưa có khóa nào.')).toBeVisible();
+  await page.getByRole('button', { name: 'Tạo khóa' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Tên khóa').fill('Claude');
+  await dialog.getByRole('button', { name: 'Tạo khóa' }).click();
+  expect(created).toEqual({ name: 'Claude', clanId: 'clan-1' });
+  await expect(dialog.getByLabel('Khóa API')).toHaveValue('clan_secret-value');
+  await dialog.getByRole('button', { name: 'Xong' }).click();
+
+  const row = page.getByRole('row', { name: /Claude/ });
+  await expect(row).toContainText('Đỗ Văn');
+  await expect(row).toContainText('2026-12-20');
+  await expect(page.getByText('clan_secret-value')).toHaveCount(0);
+  page.once('dialog', (confirm) => void confirm.accept());
+  await row.getByRole('button', { name: 'Xóa Claude' }).click();
+  await expect(page.getByText('Chưa có khóa nào.')).toBeVisible();
 });
 
 test('root edits members, events and locations in the clan editor', async ({

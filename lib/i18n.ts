@@ -73,6 +73,18 @@ const vi = {
   rootDeleteAccountConfirm:
     'Xóa tài khoản {name}? Tài khoản này sẽ bị đăng xuất ngay.',
   rootNoAccounts: 'Chưa có tài khoản nào.',
+  rootKeys: 'Khóa API',
+  rootAddKey: 'Tạo khóa',
+  rootKeyName: 'Tên khóa',
+  rootKeyCreated: 'Ngày tạo',
+  rootNoKeys: 'Chưa có khóa nào.',
+  rootKeyOnce:
+    'Sao chép khóa này ngay: khóa chỉ hiện một lần. Đưa khóa cho trợ lý AI cùng tài liệu docs/api.md.',
+  rootKeyCopy: 'Sao chép',
+  rootKeyCopied: 'Đã chép',
+  rootDone: 'Xong',
+  rootDeleteKeyConfirm:
+    'Thu hồi khóa {name}? Trợ lý dùng khóa này sẽ mất quyền ngay.',
   noClanAccess: 'Tài khoản này chưa được cấp quyền xem dòng họ nào.',
   requestFailed: 'Chưa thực hiện được. Vui lòng thử lại.',
   rootClanNameTaken: 'Đã có dòng họ trùng tên.',
@@ -270,6 +282,18 @@ const en: Record<MessageKey, string> = {
   rootDeleteAccountConfirm:
     'Delete the account {name}? It is signed out immediately.',
   rootNoAccounts: 'No accounts yet.',
+  rootKeys: 'API keys',
+  rootAddKey: 'Create key',
+  rootKeyName: 'Key name',
+  rootKeyCreated: 'Created',
+  rootNoKeys: 'No keys yet.',
+  rootKeyOnce:
+    'Copy this key now: it is shown only once. Give it to the AI agent with docs/api.md.',
+  rootKeyCopy: 'Copy',
+  rootKeyCopied: 'Copied',
+  rootDone: 'Done',
+  rootDeleteKeyConfirm:
+    'Revoke key {name}? Agents using it lose access at once.',
   noClanAccess: 'This account has not been given access to any clan yet.',
   requestFailed: 'The request failed. Please try again.',
   rootClanNameTaken: 'A clan with that name already exists.',
@@ -464,6 +488,18 @@ const fr: Record<MessageKey, string> = {
   rootDeleteAccountConfirm:
     'Supprimer le compte {name} ? Il est déconnecté immédiatement.',
   rootNoAccounts: 'Aucun compte pour le moment.',
+  rootKeys: 'Clés API',
+  rootAddKey: 'Créer une clé',
+  rootKeyName: 'Nom de la clé',
+  rootKeyCreated: 'Créée le',
+  rootNoKeys: 'Aucune clé pour le moment.',
+  rootKeyOnce:
+    "Copiez cette clé maintenant : elle ne s'affiche qu'une fois. Donnez-la à l'agent IA avec docs/api.md.",
+  rootKeyCopy: 'Copier',
+  rootKeyCopied: 'Copiée',
+  rootDone: 'Terminé',
+  rootDeleteKeyConfirm:
+    "Révoquer la clé {name} ? Les agents qui l'utilisent perdent l'accès aussitôt.",
   noClanAccess: 'Ce compte n’a encore accès à aucun clan.',
   requestFailed: 'La demande a échoué. Veuillez réessayer.',
   rootClanNameTaken: 'Un clan porte déjà ce nom.',
