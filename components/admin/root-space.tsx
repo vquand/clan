@@ -44,12 +44,16 @@ import {
   deleteRootApiKey,
   deleteRootClan,
   listRootAccounts,
-  listRootApiKeys,
+  getRootApiKey,
   listRootClans,
   updateRootClan,
   updateRootAccount,
 } from '@/lib/admin-api';
-import type { RootAccount, RootApiKey, RootClan } from '@/lib/admin-contract';
+import type {
+  RootAccount,
+  RootApiKeyStatus,
+  RootClan,
+} from '@/lib/admin-contract';
 import {
   clanPath,
   rootPath,
@@ -242,14 +246,11 @@ export function RootSpace({
   }
   const [clans, setClans] = useState<RootClan[]>([]);
   const [accounts, setAccounts] = useState<RootAccount[]>([]);
-  const [apiKeys, setApiKeys] = useState<RootApiKey[]>([]);
-  const [keyDialog, setKeyDialog] = useState<{
-    name: string;
-    clanId: string;
-    /** The new key, shown once after it is created. */
-    key?: string;
-    copied?: boolean;
-  } | null>(null);
+  const [apiKey, setApiKey] = useState<RootApiKeyStatus>({ createdAt: null });
+  /** A key just made: shown once in a dialog. */
+  const [newKey, setNewKey] = useState<{ key: string; copied: boolean } | null>(
+    null,
+  );
   const [loaded, setLoaded] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -271,12 +272,12 @@ export function RootSpace({
 
   useEffect(() => {
     let active = true;
-    Promise.all([listRootClans(), listRootAccounts(), listRootApiKeys()])
-      .then(([nextClans, nextAccounts, nextKeys]) => {
+    Promise.all([listRootClans(), listRootAccounts(), getRootApiKey()])
+      .then(([nextClans, nextAccounts, nextKey]) => {
         if (!active) return;
         setClans(nextClans);
         setAccounts(nextAccounts);
-        setApiKeys(nextKeys);
+        setApiKey(nextKey);
         setLoaded(true);
       })
       .catch((caught: unknown) => {
@@ -288,14 +289,14 @@ export function RootSpace({
   }, []);
 
   async function refresh() {
-    const [nextClans, nextAccounts, nextKeys] = await Promise.all([
+    const [nextClans, nextAccounts, nextKey] = await Promise.all([
       listRootClans(),
       listRootAccounts(),
-      listRootApiKeys(),
+      getRootApiKey(),
     ]);
     setClans(nextClans);
     setAccounts(nextAccounts);
-    setApiKeys(nextKeys);
+    setApiKey(nextKey);
   }
 
   async function run(action: () => Promise<unknown>) {
@@ -346,27 +347,24 @@ export function RootSpace({
     void run(() => deleteRootAccount(account.id));
   }
 
-  async function addKey(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!keyDialog) return;
-    const { name, clanId } = keyDialog;
+  async function makeKey() {
+    if (
+      apiKey.createdAt &&
+      !window.confirm(translate(locale, 'rootRegenerateKeyConfirm'))
+    )
+      return;
     let key = '';
     if (
       await run(async () => {
-        key = (await createRootApiKey({ name, clanId })).key ?? '';
+        key = (await createRootApiKey()).key ?? '';
       })
     )
-      setKeyDialog({ name, clanId, key });
+      setNewKey({ key, copied: false });
   }
 
-  function removeKey(apiKey: RootApiKey) {
-    if (
-      !window.confirm(
-        translate(locale, 'rootDeleteKeyConfirm', { name: apiKey.name }),
-      )
-    )
-      return;
-    void run(() => deleteRootApiKey(apiKey.id));
+  function revokeKey() {
+    if (!window.confirm(translate(locale, 'rootDeleteKeyConfirm'))) return;
+    void run(() => deleteRootApiKey());
   }
 
   const clanName = (id: string) =>
@@ -760,162 +758,83 @@ export function RootSpace({
         <section className="root-panel" aria-labelledby="root-keys-heading">
           <div className="root-panel__bar">
             <h2 id="root-keys-heading">{translate(locale, 'rootKeys')}</h2>
-            <Button
-              type="button"
-              disabled={pending || clans.length === 0}
-              onClick={() =>
-                setKeyDialog({ name: '', clanId: clans[0]?.id ?? '' })
-              }
-            >
-              <Plus aria-hidden="true" />
-              {translate(locale, 'rootAddKey')}
-            </Button>
-          </div>
-          <Table className="root-grid">
-            <TableHeader>
-              <TableRow>
-                <TableHead>{translate(locale, 'rootKeyName')}</TableHead>
-                <TableHead>{translate(locale, 'clanSwitchLabel')}</TableHead>
-                <TableHead>{translate(locale, 'rootKeyCreated')}</TableHead>
-                <TableHead className="root-grid__actions">
-                  {translate(locale, 'colActions')}
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {loaded && apiKeys.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={4}>
-                    {translate(locale, 'rootNoKeys')}
-                  </TableCell>
-                </TableRow>
+            <div className="root-list__actions">
+              <Button
+                type="button"
+                disabled={pending || !loaded}
+                onClick={() => void makeKey()}
+              >
+                <Plus aria-hidden="true" />
+                {translate(
+                  locale,
+                  apiKey.createdAt ? 'rootRegenerateKey' : 'rootAddKey',
+                )}
+              </Button>
+              {apiKey.createdAt && (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  disabled={pending}
+                  onClick={revokeKey}
+                >
+                  <Trash2 aria-hidden="true" />
+                  {translate(locale, 'rootRevokeKey')}
+                </Button>
               )}
-              {apiKeys.map((apiKey) => (
-                <TableRow key={apiKey.id}>
-                  <TableCell>
-                    <strong>{apiKey.name}</strong>
-                  </TableCell>
-                  <TableCell>{clanName(apiKey.clanId)}</TableCell>
-                  <TableCell>{apiKey.createdAt.slice(0, 10)}</TableCell>
-                  <TableCell className="root-grid__actions">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="destructive"
-                      disabled={pending}
-                      aria-label={`${translate(locale, 'rootDelete')} ${apiKey.name}`}
-                      onClick={() => removeKey(apiKey)}
-                    >
-                      <Trash2 aria-hidden="true" />
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+            </div>
+          </div>
+          {loaded && (
+            <p>
+              {apiKey.createdAt
+                ? translate(locale, 'rootKeyCreatedOn', {
+                    date: apiKey.createdAt.slice(0, 10),
+                  })
+                : translate(locale, 'rootNoKeys')}
+            </p>
+          )}
         </section>
       )}
 
       <Dialog
-        open={Boolean(keyDialog)}
+        open={newKey !== null}
         onOpenChange={(open) => {
-          if (!open) setKeyDialog(null);
+          if (!open) setNewKey(null);
         }}
       >
         <DialogContent className="admin-dialog admin-dialog--compact">
           <DialogHeader>
-            <DialogTitle>{translate(locale, 'rootAddKey')}</DialogTitle>
+            <DialogTitle>{translate(locale, 'rootKeys')}</DialogTitle>
           </DialogHeader>
-          {keyDialog?.key ? (
+          {newKey && (
             <div className="admin-form">
               <p>{translate(locale, 'rootKeyOnce')}</p>
               <Input
                 readOnly
                 aria-label={translate(locale, 'rootKeys')}
-                value={keyDialog.key}
+                value={newKey.key}
                 onFocus={(event) => event.target.select()}
               />
               <div className="admin-form-actions">
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => {
+                  onClick={() =>
                     void navigator.clipboard
-                      ?.writeText(keyDialog.key ?? '')
-                      .then(() => setKeyDialog({ ...keyDialog, copied: true }));
-                  }}
+                      ?.writeText(newKey.key)
+                      .then(() => setNewKey({ ...newKey, copied: true }))
+                  }
                 >
                   <Copy aria-hidden="true" />
                   {translate(
                     locale,
-                    keyDialog.copied ? 'rootKeyCopied' : 'rootKeyCopy',
+                    newKey.copied ? 'rootKeyCopied' : 'rootKeyCopy',
                   )}
                 </Button>
-                <Button type="button" onClick={() => setKeyDialog(null)}>
+                <Button type="button" onClick={() => setNewKey(null)}>
                   {translate(locale, 'rootDone')}
                 </Button>
               </div>
             </div>
-          ) : (
-            keyDialog && (
-              <form className="admin-form" onSubmit={addKey}>
-                {error !== null && (
-                  <p className="admin-error" role="alert">
-                    {adminErrorMessage(error, locale)}
-                  </p>
-                )}
-                <div className="admin-field">
-                  <label htmlFor="root-new-key">
-                    {translate(locale, 'rootKeyName')} *
-                  </label>
-                  <Input
-                    id="root-new-key"
-                    required
-                    maxLength={120}
-                    value={keyDialog.name}
-                    disabled={pending}
-                    onChange={(event) =>
-                      setKeyDialog({ ...keyDialog, name: event.target.value })
-                    }
-                  />
-                </div>
-                <div className="admin-field">
-                  <label htmlFor="root-new-key-clan">
-                    {translate(locale, 'clanSwitchLabel')} *
-                  </label>
-                  <select
-                    id="root-new-key-clan"
-                    className="admin-select"
-                    required
-                    value={keyDialog.clanId}
-                    disabled={pending}
-                    onChange={(event) =>
-                      setKeyDialog({ ...keyDialog, clanId: event.target.value })
-                    }
-                  >
-                    {clans.map((clan) => (
-                      <option key={clan.id} value={clan.id}>
-                        {clan.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="admin-form-actions">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setKeyDialog(null)}
-                    disabled={pending}
-                  >
-                    {translate(locale, 'rootCancel')}
-                  </Button>
-                  <Button type="submit" disabled={pending}>
-                    <Plus aria-hidden="true" />
-                    {translate(locale, 'rootAddKey')}
-                  </Button>
-                </div>
-              </form>
-            )
           )}
         </DialogContent>
       </Dialog>

@@ -740,7 +740,7 @@ void test('Root manages clans and password accounts, and each account reads only
   );
 });
 
-void test('Root issues clan API keys and agents manage only that clan members', async (t) => {
+void test('Root makes one API key that lists clans and manages members of any clan', async (t) => {
   const { sqlite, binding } = database();
   t.after(() => sqlite.close());
   const env = {
@@ -777,64 +777,74 @@ void test('Root issues clan API keys and agents manage only that clan members', 
     password: 'admin-password',
   });
   const root = { cookie: login.headers.get('set-cookie')!.split(';')[0] };
-  const other = await json(
-    await request('/api/admin/clans', 'POST', { name: 'Other' }, root),
-    201,
-  );
-  const [defaultClan] = await json(
-    await request('/api/admin/clans', 'GET', undefined, root),
-  );
 
-  // Only root manages keys; the key comes back once and only its hash is stored.
-  assert.equal((await request('/api/admin/api-keys')).status, 401);
-  const created = await json(
-    await request(
-      '/api/admin/api-keys',
-      'POST',
-      { name: 'Agent', clanId: defaultClan.id },
-      root,
-    ),
+  // Only root manages the key; it comes back once and only its hash is stored.
+  assert.equal((await request('/api/admin/api-key')).status, 401);
+  assert.deepEqual(
+    await json(await request('/api/admin/api-key', 'GET', undefined, root)),
+    { createdAt: null },
+  );
+  const first = await json(
+    await request('/api/admin/api-key', 'POST', undefined, root),
     201,
   );
-  assert.match(created.key, /^clan_[A-Za-z0-9_-]{43}$/);
-  const listed = await json(
-    await request('/api/admin/api-keys', 'GET', undefined, root),
-  );
-  assert.deepEqual(listed, [
-    {
-      id: created.id,
-      name: 'Agent',
-      clanId: defaultClan.id,
-      createdAt: created.createdAt,
-    },
-  ]);
+  assert.match(first.key, /^clan_[A-Za-z0-9_-]{43}$/);
   assert.equal(
-    JSON.stringify(sqlite.prepare('SELECT * FROM api_keys').all()).includes(
-      created.key,
+    JSON.stringify(sqlite.prepare('SELECT * FROM root_api_key').all()).includes(
+      first.key,
     ),
     false,
   );
-
+  // A new key replaces the old one.
+  const created = await json(
+    await request('/api/admin/api-key', 'POST', undefined, root),
+    201,
+  );
+  assert.notEqual(created.key, first.key);
+  assert.deepEqual(
+    await json(await request('/api/admin/api-key', 'GET', undefined, root)),
+    { createdAt: created.createdAt },
+  );
   const agent = { authorization: `Bearer ${created.key}` };
-  assert.equal((await request('/api/agent/members')).status, 401);
   assert.equal(
     (
-      await request('/api/agent/members', 'GET', undefined, {
-        authorization: 'Bearer clan_wrong',
+      await request('/api/agent/clans', 'GET', undefined, {
+        authorization: `Bearer ${first.key}`,
       })
     ).status,
     401,
   );
-  // An admin session is not an API key.
+  assert.equal((await request('/api/agent/clans')).status, 401);
+  // A root session is not an API key.
   assert.equal(
-    (await request('/api/agent/members', 'GET', undefined, root)).status,
+    (await request('/api/agent/clans', 'GET', undefined, root)).status,
     401,
   );
 
-  const add = async (fullName: string, clanId?: string) =>
+  const other = await json(
+    await request('/api/admin/clans', 'POST', { name: 'Other' }, root),
+    201,
+  );
+  const clans = await json(
+    await request('/api/agent/clans', 'GET', undefined, agent),
+  );
+  assert.deepEqual(
+    clans.map((clan: { name: string; memberCount: number }) => [
+      clan.name,
+      clan.memberCount,
+    ]),
+    [
+      ['Default clan', 0],
+      ['Other', 0],
+    ],
+  );
+  const [defaultClan] = clans;
+  const members = (clanId: string) => `/api/agent/clans/${clanId}/members`;
+
+  const add = async (clanId: string, fullName: string) =>
     json(
       await request(
-        clanId ? `/api/admin/members?clan=${clanId}` : '/api/agent/members',
+        members(clanId),
         'POST',
         {
           fullName,
@@ -843,23 +853,22 @@ void test('Root issues clan API keys and agents manage only that clan members', 
           parentIds: [],
           spouseIds: [],
         },
-        clanId ? root : agent,
+        agent,
       ),
       201,
     );
-  const father = await add('Đỗ Văn Tiến');
-  await add('Nguyễn Thị Lan');
-  await add('Đỗ Văn Khác', other.id);
+  const father = await add(defaultClan.id, 'Đỗ Văn Tiến');
+  await add(defaultClan.id, 'Nguyễn Thị Lan');
+  const stranger = await add(other.id, 'Đỗ Văn Khác');
 
   const search = await json(
     await request(
-      '/api/agent/members?q=do%20van%20tien',
+      `${members(defaultClan.id)}?q=do%20van%20tien`,
       'GET',
       undefined,
       agent,
     ),
   );
-  assert.equal(search.clan.id, defaultClan.id);
   assert.equal(search.total, 2);
   assert.deepEqual(
     search.members.map((member: { fullName: string }) => member.fullName),
@@ -868,7 +877,7 @@ void test('Root issues clan API keys and agents manage only that clan members', 
 
   const updated = await json(
     await request(
-      `/api/agent/members/${father.id}`,
+      `${members(defaultClan.id)}/${father.id}`,
       'PATCH',
       { familiarName: 'Ông Tiến' },
       agent,
@@ -880,7 +889,7 @@ void test('Root issues clan API keys and agents manage only that clan members', 
     (
       await json(
         await request(
-          `/api/agent/members/${father.id}`,
+          `${members(defaultClan.id)}/${father.id}`,
           'GET',
           undefined,
           agent,
@@ -890,18 +899,13 @@ void test('Root issues clan API keys and agents manage only that clan members', 
     'Ông Tiến',
   );
 
-  // The key cannot reach another clan's member.
-  const [stranger] = (
-    await json(
-      await request(`/api/admin/data?clan=${other.id}`, 'GET', undefined, root),
-    )
-  ).members;
+  // A member is only reachable through its own clan's path.
   assert.equal(
     (
       await request(
-        `/api/agent/members/${stranger.id}`,
-        'PATCH',
-        { familiarName: 'x' },
+        `${members(defaultClan.id)}/${stranger.id}`,
+        'DELETE',
+        undefined,
         agent,
       )
     ).status,
@@ -910,8 +914,8 @@ void test('Root issues clan API keys and agents manage only that clan members', 
   assert.equal(
     (
       await request(
-        `/api/agent/members/${stranger.id}`,
-        'DELETE',
+        members('00000000-0000-4000-8000-00000000dead'),
+        'GET',
         undefined,
         agent,
       )
@@ -921,49 +925,28 @@ void test('Root issues clan API keys and agents manage only that clan members', 
 
   await json(
     await request(
-      `/api/agent/members/${father.id}`,
+      `${members(defaultClan.id)}/${father.id}`,
       'DELETE',
       undefined,
       agent,
     ),
   );
   assert.equal(
-    (await request(`/api/agent/members/${father.id}`, 'GET', undefined, agent))
-      .status,
+    (
+      await request(
+        `${members(defaultClan.id)}/${father.id}`,
+        'GET',
+        undefined,
+        agent,
+      )
+    ).status,
     404,
   );
 
-  // Revoking the key, or deleting its clan, locks the agent out.
-  await json(
-    await request(
-      `/api/admin/api-keys/${created.id}`,
-      'DELETE',
-      undefined,
-      root,
-    ),
-  );
+  // Revoking the key locks the agent out.
+  await json(await request('/api/admin/api-key', 'DELETE', undefined, root));
   assert.equal(
-    (await request('/api/agent/members', 'GET', undefined, agent)).status,
-    401,
-  );
-  const second = await json(
-    await request(
-      '/api/admin/api-keys',
-      'POST',
-      { name: 'Other agent', clanId: other.id },
-      root,
-    ),
-    201,
-  );
-  await json(
-    await request(`/api/admin/clans/${other.id}`, 'DELETE', undefined, root),
-  );
-  assert.equal(
-    (
-      await request('/api/agent/members', 'GET', undefined, {
-        authorization: `Bearer ${second.key}`,
-      })
-    ).status,
+    (await request('/api/agent/clans', 'GET', undefined, agent)).status,
     401,
   );
 });

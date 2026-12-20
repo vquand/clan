@@ -1,10 +1,7 @@
--- Root-issued keys that let an agent manage one clan's members over the API.
--- Only a SHA-256 hash of each key is kept; the key itself is shown once.
-CREATE TABLE api_keys (
-  id TEXT PRIMARY KEY NOT NULL,
-  name TEXT NOT NULL CHECK (trim(name) <> ''),
-  clan_id TEXT NOT NULL REFERENCES clans(id) ON DELETE CASCADE,
-  key_hash TEXT NOT NULL UNIQUE,
+-- The one root API key that lets an agent list clans and manage their members.
+-- Only a SHA-256 hash is kept; the key itself is shown once. A new key replaces it.
+CREATE TABLE root_api_key (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  key_hash TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-CREATE INDEX api_keys_clan_id_idx ON api_keys(clan_id);

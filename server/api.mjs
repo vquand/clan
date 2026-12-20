@@ -26,8 +26,8 @@ import {
   hasRootSession,
   httpError,
   listAccounts,
-  listApiKeys,
-  requestApiKeyClan,
+  getApiKeyStatus,
+  requestApiKey,
   listClans,
   listClansWithCounts,
   resolveViewer,
@@ -1095,20 +1095,17 @@ async function handleRootRequest(request, response, url, env, database) {
     }
   }
 
-  const keyMatch = url.pathname.match(/^\/api\/admin\/api-keys(?:\/([^/]+))?$/);
-  if (keyMatch) {
-    const id = keyMatch[1] ? decodeURIComponent(keyMatch[1]) : null;
-    if (request.method === 'GET' && !id) {
-      sendJson(response, 200, await listApiKeys(database), origin);
+  if (url.pathname === '/api/admin/api-key') {
+    if (request.method === 'GET') {
+      sendJson(response, 200, await getApiKeyStatus(database), origin);
       return true;
     }
-    if (request.method === 'POST' && !id) {
-      const key = await createApiKey(database, await readJsonBody(request));
-      sendJson(response, 201, key, origin);
+    if (request.method === 'POST') {
+      sendJson(response, 201, await createApiKey(database), origin);
       return true;
     }
-    if (request.method === 'DELETE' && id) {
-      await deleteApiKey(database, id);
+    if (request.method === 'DELETE') {
+      await deleteApiKey(database);
       sendJson(response, 200, { deleted: true }, origin);
       return true;
     }
@@ -1116,31 +1113,35 @@ async function handleRootRequest(request, response, url, env, database) {
   return false;
 }
 
-/** `/api/agent/*`: member CRUD for the one clan a root-issued API key grants. */
+/** `/api/agent/*`: clans and member CRUD for agents holding the root API key. */
 async function handleAgentRequest(request, response, url, database) {
-  const match = url.pathname.match(/^\/api\/agent\/members(?:\/([^/]+))?$/);
-  if (!match) return false;
+  if (!url.pathname.startsWith('/api/agent/')) return false;
   const origin = request.headers.origin;
-  const clan = await requestApiKeyClan(request, database);
-  const id = match[1] ? decodeURIComponent(match[1]) : null;
+  await requestApiKey(request, database);
+  if (url.pathname === '/api/agent/clans' && request.method === 'GET') {
+    sendJson(response, 200, await listClansWithCounts(database), origin);
+    return true;
+  }
+  const match = url.pathname.match(
+    /^\/api\/agent\/clans\/([^/]+)\/members(?:\/([^/]+))?$/,
+  );
+  if (!match) throw httpError(404, 'NOT_FOUND', 'Not found');
+  const clanId = decodeURIComponent(match[1]);
+  await assertClanExists(database, clanId);
+  const id = match[2] ? decodeURIComponent(match[2]) : null;
   if (request.method === 'GET' && !id) {
-    const { members } = await getClanData(database, clan.id);
+    const { members } = await getClanData(database, clanId);
     const limit = Number(url.searchParams.get('limit') ?? 20);
     const found = searchMembers(
       members,
       url.searchParams.get('q') ?? '',
       Number.isInteger(limit) && limit > 0 ? Math.min(limit, 500) : 20,
     );
-    sendJson(
-      response,
-      200,
-      { clan, total: members.length, members: found },
-      origin,
-    );
+    sendJson(response, 200, { total: members.length, members: found }, origin);
     return true;
   }
   if (request.method === 'GET' && id) {
-    const { members } = await getClanData(database, clan.id);
+    const { members } = await getClanData(database, clanId);
     const member = members.find((item) => item.id === id);
     if (!member) throw httpError(404, 'NOT_FOUND', 'Member not found');
     sendJson(response, 200, member, origin);
@@ -1149,7 +1150,7 @@ async function handleAgentRequest(request, response, url, database) {
   if (request.method === 'POST' && !id) {
     const member = await createMember(
       database,
-      clan.id,
+      clanId,
       await readJsonBody(request),
     );
     sendJson(response, 201, member, origin);
@@ -1158,7 +1159,7 @@ async function handleAgentRequest(request, response, url, database) {
   if (request.method === 'PATCH' && id) {
     const member = await updateMember(
       database,
-      clan.id,
+      clanId,
       id,
       await readJsonBody(request),
     );
@@ -1166,7 +1167,7 @@ async function handleAgentRequest(request, response, url, database) {
     return true;
   }
   if (request.method === 'DELETE' && id) {
-    await deleteMember(database, clan.id, id);
+    await deleteMember(database, clanId, id);
     sendJson(response, 200, { deleted: true }, origin);
     return true;
   }

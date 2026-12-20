@@ -20,8 +20,8 @@ async function serveRootSpace(page: Page) {
   await page.route('**/api/admin/accounts', async (route) => {
     await route.fulfill({ json: [] });
   });
-  await page.route('**/api/admin/api-keys', async (route) => {
-    await route.fulfill({ json: [] });
+  await page.route('**/api/admin/api-key', async (route) => {
+    await route.fulfill({ json: { createdAt: null } });
   });
 }
 
@@ -1013,57 +1013,51 @@ test('root sign-in from the archive footer opens the root space, and the archive
   ).toBeVisible();
 });
 
-test('root creates an API key for one clan, sees it once, and revokes it', async ({
+test('root makes the API key, sees it once, replaces it and revokes it', async ({
   page,
 }) => {
   await serveRootSpace(page);
   await page.route('**/api/admin/session', async (route) => {
     await route.fulfill({ json: { authenticated: true } });
   });
-  let keys: { id: string; name: string; clanId: string; createdAt: string }[] =
-    [];
-  let created: unknown = null;
-  await page.route('**/api/admin/api-keys', async (route) => {
-    if (route.request().method() === 'POST') {
-      created = route.request().postDataJSON();
-      keys = [
-        {
-          id: 'key-1',
-          name: 'Claude',
-          clanId: 'clan-1',
-          createdAt: '2026-12-20 10:00:00',
-        },
-      ];
+  let createdAt: string | null = null;
+  let made = 0;
+  await page.route('**/api/admin/api-key', async (route) => {
+    const method = route.request().method();
+    if (method === 'POST') {
+      made += 1;
+      createdAt = '2026-12-20 10:00:00';
       await route.fulfill({
         status: 201,
-        json: { ...keys[0], key: 'clan_secret-value' },
+        json: { createdAt, key: `clan_secret-${made}` },
       });
       return;
     }
-    await route.fulfill({ json: keys });
-  });
-  await page.route('**/api/admin/api-keys/key-1', async (route) => {
-    keys = [];
-    await route.fulfill({ json: { deleted: true } });
+    if (method === 'DELETE') createdAt = null;
+    await route.fulfill({
+      json: method === 'DELETE' ? { deleted: true } : { createdAt },
+    });
   });
 
   await page.goto('/root/keys');
-  await expect(page.getByText('Chưa có khóa nào.')).toBeVisible();
+  await expect(page.getByText('Chưa có khóa API.')).toBeVisible();
   await page.getByRole('button', { name: 'Tạo khóa' }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByLabel('Tên khóa').fill('Claude');
-  await dialog.getByRole('button', { name: 'Tạo khóa' }).click();
-  expect(created).toEqual({ name: 'Claude', clanId: 'clan-1' });
-  await expect(dialog.getByLabel('Khóa API')).toHaveValue('clan_secret-value');
+  await expect(dialog.getByLabel('Khóa API')).toHaveValue('clan_secret-1');
+  await dialog.getByRole('button', { name: 'Xong' }).click();
+  await expect(
+    page.getByText('Khóa hiện tại được tạo ngày 2026-12-20.'),
+  ).toBeVisible();
+  await expect(page.getByText('clan_secret-1')).toHaveCount(0);
+
+  page.once('dialog', (confirm) => void confirm.accept());
+  await page.getByRole('button', { name: 'Tạo khóa mới' }).click();
+  await expect(dialog.getByLabel('Khóa API')).toHaveValue('clan_secret-2');
   await dialog.getByRole('button', { name: 'Xong' }).click();
 
-  const row = page.getByRole('row', { name: /Claude/ });
-  await expect(row).toContainText('Đỗ Văn');
-  await expect(row).toContainText('2026-12-20');
-  await expect(page.getByText('clan_secret-value')).toHaveCount(0);
   page.once('dialog', (confirm) => void confirm.accept());
-  await row.getByRole('button', { name: 'Xóa Claude' }).click();
-  await expect(page.getByText('Chưa có khóa nào.')).toBeVisible();
+  await page.getByRole('button', { name: 'Thu hồi' }).click();
+  await expect(page.getByText('Chưa có khóa API.')).toBeVisible();
 });
 
 test('root edits members, events and locations in the clan editor', async ({

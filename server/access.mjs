@@ -342,7 +342,6 @@ export async function deleteClan(database, id) {
     database`DELETE FROM members WHERE clan_id = ${id}`,
     database`DELETE FROM clan_locations WHERE clan_id = ${id}`,
     database`DELETE FROM account_clans WHERE clan_id = ${id}`,
-    database`DELETE FROM api_keys WHERE clan_id = ${id}`,
     database`DELETE FROM clans WHERE id = ${id}`,
   ]);
 }
@@ -462,7 +461,7 @@ export async function deleteAccount(database, id) {
     throw httpError(404, 'NOT_FOUND', 'Account not found');
 }
 
-// API keys: one clan each, for agents that manage that clan's members.
+// The root API key: one for the whole site, for agents acting as root on clans and members.
 
 const API_KEY_PREFIX = 'clan_';
 
@@ -471,62 +470,36 @@ function apiKeyHash(key) {
   return createHash('sha256').update(key).digest('hex');
 }
 
-function apiKeySummary(row) {
-  return {
-    id: String(row.id),
-    name: row.name,
-    clanId: String(row.clan_id),
-    createdAt: String(row.created_at),
-  };
+/** `{ createdAt }` of the current key, or `{ createdAt: null }` when there is none. */
+export async function getApiKeyStatus(database) {
+  const [row] =
+    await database`SELECT created_at FROM root_api_key WHERE id = 1`;
+  return { createdAt: row ? String(row.created_at) : null };
 }
 
-export async function listApiKeys(database) {
-  const rows = await database`
-    SELECT id, name, clan_id, created_at FROM api_keys
-    ORDER BY created_at, name, id
-  `;
-  return rows.map(apiKeySummary);
-}
-
-/** Returns the new key once, in `key`; only its hash is stored. */
-export async function createApiKey(database, body) {
-  const name = normalizeName(body?.name, 'Key name');
-  const clanId = assertUuid(body?.clanId, 'Clan ID');
-  await assertClanExists(database, clanId);
-  const id = randomUUID();
+/** Makes a new key, replacing any old one. Returns it once, in `key`. */
+export async function createApiKey(database) {
   const key = API_KEY_PREFIX + randomBytes(32).toString('base64url');
   await database.transaction([
-    database`
-      INSERT INTO api_keys (id, name, clan_id, key_hash)
-      VALUES (${id}, ${name}, ${clanId}, ${apiKeyHash(key)})
-    `,
+    database`DELETE FROM root_api_key`,
+    database`INSERT INTO root_api_key (id, key_hash) VALUES (1, ${apiKeyHash(key)})`,
   ]);
-  const [row] =
-    await database`SELECT id, name, clan_id, created_at FROM api_keys WHERE id = ${id}`;
-  return { ...apiKeySummary(row), key };
+  return { ...(await getApiKeyStatus(database)), key };
 }
 
-export async function deleteApiKey(database, id) {
-  assertUuid(id, 'Key ID');
-  const result =
-    await database`DELETE FROM api_keys WHERE id = ${id} RETURNING id`;
-  if (result.length === 0) throw httpError(404, 'NOT_FOUND', 'Key not found');
+export async function deleteApiKey(database) {
+  await database.transaction([database`DELETE FROM root_api_key`]);
 }
 
-/** The clan a `Bearer clan_…` header grants, or a 401. */
-export async function requestApiKeyClan(request, database) {
+/** Throws 401 unless the request carries the root API key as `Bearer clan_…`. */
+export async function requestApiKey(request, database) {
   const match = /^Bearer\s+(\S+)$/i.exec(request.headers.authorization ?? '');
   const key = match?.[1];
-  if (!database || !key?.startsWith(API_KEY_PREFIX)) {
-    throw httpError(401, 'UNAUTHENTICATED', 'A valid API key is required');
-  }
-  const rows = await database`
-    SELECT clans.id, clans.name, clans.avatar_image_url
-    FROM api_keys JOIN clans ON clans.id = api_keys.clan_id
-    WHERE api_keys.key_hash = ${apiKeyHash(key)}
-  `;
+  const rows =
+    database && key?.startsWith(API_KEY_PREFIX)
+      ? await database`SELECT id FROM root_api_key WHERE key_hash = ${apiKeyHash(key)}`
+      : [];
   if (rows.length === 0) {
     throw httpError(401, 'UNAUTHENTICATED', 'A valid API key is required');
   }
-  return clanSummary(rows[0]);
 }

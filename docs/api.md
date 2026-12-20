@@ -7,17 +7,16 @@ This page lists every HTTP endpoint, so agents do not need to read the server co
 - Errors look like `{ "error": { "code": "NOT_FOUND", "message": "Member not found", "details": { … } } }`. `details` is optional. 5xx errors hide the real message.
 - On the Worker, a write request that sends an `Origin` header must be same-origin. Otherwise it gets `403 INVALID_ORIGIN`. Scripts such as curl send no `Origin` header, so this check does not affect them.
 
-## Agent API (API key)
+## Agent API (root API key)
 
-Use this API to let an AI agent create, read, update and delete the members of one clan.
+Use this API to let an AI agent see every clan and create, read, update and delete their members.
 
-### Get a key
+### Get the key
 
 1. Sign in as root, then open **Root space → API keys** (`/root/keys`).
-2. Click **Create key**, enter a name and choose the clan.
-3. Copy the key: it is shown only once. It looks like `clan_<43 characters>`.
+2. Click **Create key**. Copy the key: it is shown only once. It looks like `clan_<43 characters>`.
 
-A key grants member CRUD on its one clan and nothing else. The server stores only a SHA-256 hash of the key. To revoke a key, delete it in the same tab. A key also stops working when its clan is deleted. Give each agent its own key so you can revoke one without affecting the others.
+There is one key for the whole site, and it acts as root for clans and members. **New key** replaces it, and the old key stops working at once. **Revoke** removes it. The server stores only a SHA-256 hash of the key.
 
 Send the key in every request:
 
@@ -25,19 +24,32 @@ Send the key in every request:
 Authorization: Bearer clan_…
 ```
 
-A missing, wrong or revoked key gets `401 UNAUTHENTICATED`. The clan always comes from the key. There is no `clan` parameter.
+A missing, wrong or replaced key gets `401 UNAUTHENTICATED`.
 
-### Endpoints
+### Clans
+
+`GET /api/agent/clans` lists every clan, oldest first:
+
+```json
+[{ "id": "<uuid>", "name": "Đỗ Văn", "avatarImageUrl": "…", "memberCount": 42, "eventCount": 7, "accountCount": 2 }]
+```
+
+- `avatarImageUrl` appears only when the clan has one.
+- `accountCount` is the number of reader accounts that can open the clan.
+
+### Members of one clan
+
+The clan ID from `/api/agent/clans` goes in the path. An unknown clan returns `404`. A clan ID that is not a UUID returns `422`.
 
 | Method | Path | Does |
 |---|---|---|
-| GET | `/api/agent/members?q=<name>&limit=<n>` | Searches members by name (fuzzy). With no `q`, it lists members. |
-| GET | `/api/agent/members/<id>` | Returns one member. |
-| POST | `/api/agent/members` | Creates a member and returns `201` with the member. |
-| PATCH | `/api/agent/members/<id>` | Updates the fields you send. Fields you leave out keep their values. |
-| DELETE | `/api/agent/members/<id>` | Deletes the member and returns `{ "deleted": true }`. |
+| GET | `/api/agent/clans/<clanId>/members?q=<name>&limit=<n>` | Searches members by name (fuzzy). With no `q`, it lists members. |
+| GET | `/api/agent/clans/<clanId>/members/<id>` | Returns one member. |
+| POST | `/api/agent/clans/<clanId>/members` | Creates a member and returns `201` with the member. |
+| PATCH | `/api/agent/clans/<clanId>/members/<id>` | Updates the fields you send. Fields you leave out keep their values. |
+| DELETE | `/api/agent/clans/<clanId>/members/<id>` | Deletes the member and returns `{ "deleted": true }`. |
 
-Search response: `{ "clan": { "id", "name" }, "total": <members in clan>, "members": [Member, …] }`.
+Search response: `{ "total": <members in clan>, "members": [Member, …] }`.
 
 - `limit` defaults to 20. The maximum is 500.
 - Search ignores accents, case and `đ`/`d`, and it checks both `fullName` and `familiarName`. Best matches come first, in this order:
@@ -45,24 +57,28 @@ Search response: `{ "clan": { "id", "name" }, "total": <members in clan>, "membe
   2. A name that contains the query.
   3. A name in which every query word starts a name word (`do tien` finds `Đỗ Văn Tiến`).
   4. A name that contains the query's letters in order (`dvt` finds `Đỗ Văn Tiến`).
-- A member that belongs to another clan returns `404`, the same as an unknown ID.
+- A member that belongs to another clan returns `404` on that clan's path, the same as an unknown ID.
 
 ### Typical agent flow
 
 ```sh
 KEY=clan_…; BASE=https://<your-domain>
-# Find someone
-curl -s "$BASE/api/agent/members?q=nguyen%20van%20an" -H "Authorization: Bearer $KEY"
-# Add a child of the member found above
-curl -s -X POST "$BASE/api/agent/members" -H "Authorization: Bearer $KEY" \
+AUTH="Authorization: Bearer $KEY"
+# 1. Find the clan ID
+curl -s "$BASE/api/agent/clans" -H "$AUTH"
+CLAN=<clan id>
+# 2. Find someone
+curl -s "$BASE/api/agent/clans/$CLAN/members?q=nguyen%20van%20an" -H "$AUTH"
+# 3. Add a child of the member found above
+curl -s -X POST "$BASE/api/agent/clans/$CLAN/members" -H "$AUTH" \
   -H 'content-type: application/json' \
   -d '{"fullName":"Nguyễn Văn Bình","gender":"male","clanRelation":"lineage","parentIds":["<parent id>"],"spouseIds":[]}'
-# Fix one field
-curl -s -X PATCH "$BASE/api/agent/members/<id>" -H "Authorization: Bearer $KEY" \
+# 4. Fix one field
+curl -s -X PATCH "$BASE/api/agent/clans/$CLAN/members/<id>" -H "$AUTH" \
   -H 'content-type: application/json' -d '{"birthYear":1950}'
 ```
 
-Search before you create, so the clan does not get duplicate people. Link relatives by the IDs that search returns.
+Search before you create, so the clan does not get duplicate people. Link relatives by the IDs that search returns. Parents and spouses must be in the same clan.
 
 ### Member fields
 
@@ -133,11 +149,10 @@ Clan-scoped routes take `?clan=<id>`. Without it, they use the first clan.
 |---|---|---|
 | GET | `/api/admin/data?clan=<id>` | `{ members, events, locations }`. |
 | GET / POST | `/api/admin/clans` | Lists clans with counts, or creates one with `{ name }`. |
-| PATCH / DELETE | `/api/admin/clans/<id>` | `PATCH` takes `{ name?, avatarImageUrl? }`. `DELETE` removes the clan and all of its records and keys. |
+| PATCH / DELETE | `/api/admin/clans/<id>` | `PATCH` takes `{ name?, avatarImageUrl? }`. `DELETE` removes the clan and all of its records. |
 | GET / POST | `/api/admin/accounts` | Password-only reader accounts: `{ name, password, clanIds }`. |
 | PATCH / DELETE | `/api/admin/accounts/<id>` | A new password signs the account out on every device. |
-| GET / POST | `/api/admin/api-keys` | Agent keys. `POST { name, clanId }` returns the key once, in `key`. |
-| DELETE | `/api/admin/api-keys/<id>` | Revokes a key. |
+| GET / POST / DELETE | `/api/admin/api-key` | The root API key. `GET` returns `{ createdAt }`, which is `null` when there is no key. `POST` makes a new key, replacing the old one, and returns it once in `key`. `DELETE` revokes it. |
 | POST / PATCH / DELETE | `/api/admin/members[/<id>]?clan=<id>` | Same member fields as the agent API. |
 | POST | `/api/admin/siblings/reorder?clan=<id>` | `{ memberIds }`, oldest first. The IDs must be one complete sibling group. |
 | POST / PATCH / DELETE | `/api/admin/events[/<id>]?clan=<id>` | Fields: `title`, `type` (`death-anniversary` \| `clan-ceremony` \| `gathering`), `calendar` (`solar` \| `lunar`), `day`, `month`, `recurrence` (`annual` \| `once`, and `once` needs `year`), `relatedMemberIds`, `description`, and a location given either as `locationId` or as `locationName`/`locationAddress`/`locationGoogleMapUrl`. Add `saveLocation: true` to also save that new place as a reusable location. |
