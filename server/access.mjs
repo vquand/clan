@@ -85,8 +85,9 @@ export const LEGACY_GUEST_ACCOUNT_ID = '00000000-0000-4000-8000-000000000002';
  * The old shared GUEST_PASSWORD is now an ordinary account, "Khách", with that
  * password and the original clan. It is made the first time someone signs in
  * with that password or shows an old shared-password cookie, so nobody signs in
- * again. Root then manages it like any account. Remove GUEST_PASSWORD once the
- * old cookies (30 days at most) are gone; until then a deleted Khách comes back.
+ * again. Root then manages it like any account. To revoke the old password,
+ * change Khách's password: while GUEST_PASSWORD is set, any old credential
+ * (password, cookie or calendar link) brings a deleted Khách back.
  */
 export async function legacyGuestAccount(database, env) {
   const guest = getGuestConfig(env);
