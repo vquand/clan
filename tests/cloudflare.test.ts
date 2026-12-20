@@ -1162,10 +1162,37 @@ void test('A member shared into another clan is one record: edits show in both, 
   );
   assert.deepEqual(counts, { [doVan]: 6, [leDinh]: 7 });
 
+  const event = await json(
+    await request(
+      `/api/admin/events?clan=${leDinh}`,
+      'POST',
+      {
+        title: 'Thôi nôi',
+        type: 'gathering',
+        calendar: 'solar',
+        day: 24,
+        month: 8,
+        recurrence: 'annual',
+        relatedMemberIds: [han.id, giang.id],
+      },
+      root,
+    ),
+    201,
+  );
   // Deleting in a shared clan only removes the person from that clan.
   await json(
     await request(`${members(leDinh)}/${han.id}`, 'DELETE', undefined, agent),
   );
+  // Her link to a Lê Đình event goes too, so the event can still be edited.
+  const edited = await json(
+    await request(
+      `/api/admin/events/${event.id}?clan=${leDinh}`,
+      'PATCH',
+      { title: 'Sinh nhật' },
+      root,
+    ),
+  );
+  assert.deepEqual(edited.relatedMemberIds, [giang.id]);
   assert.equal((await view(leDinh))['Đỗ Bảo Hân'], undefined);
   assert.ok((await view(doVan))['Đỗ Bảo Hân']);
 
@@ -1231,6 +1258,12 @@ void test('The old shared password becomes the Khách account, and old cookies k
       201,
     );
 
+  // An old calendar link works before anyone signs in, which creates Khách.
+  const feed = await request(
+    `/api/calendar/${createSessionToken('calendar', 'clan-guest:family-password', { ttlSeconds: 3600 })}.ics`,
+  );
+  assert.equal(feed.status, 200, await feed.clone().text());
+  assert.match(await feed.text(), /BEGIN:VCALENDAR/);
   // A cookie from before the change, signed with the shared password's secret.
   const legacy = `clan_guest_session=${createSessionToken('guest', 'clan-guest:family-password', { ttlSeconds: 3600 })}`;
   const view = await json(await request('/api/clan', 'GET', undefined, legacy));

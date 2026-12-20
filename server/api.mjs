@@ -142,6 +142,8 @@ export async function getClanData(database, clanId) {
         FROM event_members
         JOIN events ON events.id = event_members.event_id
         WHERE events.clan_id = ${clanId}
+          -- A person removed from a shared clan drops off its events.
+          AND member_id IN (SELECT id FROM members WHERE clan_id = ${clanId} UNION SELECT member_id FROM member_clans WHERE clan_id = ${clanId})
         ORDER BY event_id, member_id
       `,
     database`
@@ -1589,6 +1591,7 @@ async function resolveCalendarClan(env, database, token) {
   ) {
     if (!database) return { id: null, name: null };
     // An old shared-password feed now follows the Khách account's first clan.
+    await legacyGuestAccount(database, env);
     const rows = await database`
       SELECT clan_id FROM account_clans
       WHERE account_id = ${LEGACY_GUEST_ACCOUNT_ID}
