@@ -2277,13 +2277,20 @@ body {
   .header-tools {
     gap: 0.35rem;
   }
-  /* the clan picker does not fit beside the name: give the tools their own row */
-  .site-header:has(.clan-picker__face) .header-tools {
-    grid-column: 1 / -1;
-  }
   .preference-controls {
     flex-wrap: nowrap;
     gap: 0.35rem;
+  }
+  /* four buttons (clan switcher shown): a 2x2 grid beside the name */
+  .header-tools:has(.clan-picker__icon) {
+    display: grid;
+    grid-template-columns: repeat(2, auto);
+  }
+  .header-tools:has(.clan-picker__icon) .preference-controls {
+    display: contents;
+  }
+  .header-tools:has(.clan-picker__icon) .theme-toggle {
+    width: auto;
   }
   .preference-picker__face {
     min-width: 3.1rem;
@@ -2421,7 +2428,7 @@ html.dark[data-platform='ios'] .main-nav [data-active] {
     justify-content: center;
     padding-inline: 0.4rem;
   }
-  .preference-picker__face svg {
+  .preference-picker__face > svg:last-child {
     display: none;
   }
 }
@@ -2555,11 +2562,10 @@ html.dark[data-platform='ios'] .main-nav [data-active] {
 }
 
 /* Archive clan picker, and the root space's rename form and clan checkboxes. */
-.clan-picker__face {
-  max-width: 9rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.preference-picker__face .clan-picker__icon {
+  width: 1.15rem;
+  height: 1.15rem;
+  color: var(--foreground);
 }
 .root-space-trigger {
   align-self: flex-end;

@@ -2,6 +2,7 @@
 
 import {
   ArrowLeft,
+  ArrowLeftRight,
   ArrowRight,
   CalendarDays,
   Flag,
@@ -1443,11 +1444,7 @@ export function ClanArchive({
             {clans.length > 1 && clanId && onSelectClan && (
               <PreferencePicker
                 label={translate(locale, 'clanSwitchLabel')}
-                face={
-                  <span className="clan-picker__face">
-                    {clans.find((clan) => clan.id === clanId)?.name}
-                  </span>
-                }
+                face={<ArrowLeftRight className="clan-picker__icon" />}
                 value={clanId}
                 onChange={onSelectClan}
                 options={clans.map((clan) => ({
