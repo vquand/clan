@@ -572,21 +572,25 @@ export function RootSpace({
                   </TableCell>
                   <TableCell className="root-grid__actions">
                     <div className="root-list__actions">
-                      <Button
-                        type="button"
-                        size="sm"
-                        // Readers see a clan only from two members on (readableClans).
-                        disabled={pending || clan.memberCount < 2}
+                      {/* the title sits on a wrapper: a disabled Button ignores hover */}
+                      <span
                         title={
                           clan.memberCount < 2
                             ? translate(locale, 'rootViewArchiveNeedsMembers')
                             : undefined
                         }
-                        onClick={() => onNavigate(clanPath(clan.id))}
                       >
-                        <BookOpen aria-hidden="true" />
-                        {translate(locale, 'rootViewArchive')}
-                      </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          // Readers see a clan only from two members on (readableClans).
+                          disabled={pending || clan.memberCount < 2}
+                          onClick={() => onNavigate(clanPath(clan.id))}
+                        >
+                          <BookOpen aria-hidden="true" />
+                          {translate(locale, 'rootViewArchive')}
+                        </Button>
+                      </span>
                       <Button
                         type="button"
                         size="sm"
