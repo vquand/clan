@@ -14,9 +14,11 @@ type FeedState =
 
 export function CalendarSubscribe({
   locale,
+  clanId,
   calendarName,
 }: {
   locale: Locale;
+  clanId?: string | null;
   calendarName?: string;
 }) {
   const [feed, setFeed] = useState<FeedState>({ status: 'loading' });
@@ -24,7 +26,10 @@ export function CalendarSubscribe({
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch('/api/calendar/link', {
+    const linkPath = clanId
+      ? `/api/calendar/link?clan=${encodeURIComponent(clanId)}`
+      : '/api/calendar/link';
+    fetch(linkPath, {
       credentials: 'include',
       headers: { Accept: 'application/json' },
       signal: controller.signal,
@@ -55,7 +60,7 @@ export function CalendarSubscribe({
         setFeed({ status: 'error' });
       });
     return () => controller.abort();
-  }, [locale, calendarName]);
+  }, [locale, calendarName, clanId]);
 
   async function copyLink() {
     if (feed.status !== 'ready') return;

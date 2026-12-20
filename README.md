@@ -32,7 +32,19 @@ For a standalone, read-only sample frontend, run `CLAN_DEMO=true npm run dev`. `
 
 The Calendar tab has an "Add to iPhone Calendar" button. It opens a `webcal://` link that iOS turns into a subscribed calendar, so every death anniversary and clan event appears in the built-in Calendar app with alerts (3 days before at 09:00, the day before at 09:00, and the day itself at 08:00). The feed covers one year back and three years ahead, includes lunar dates converted to solar dates, and refreshes about every 12 hours.
 
-Calendar apps cannot send login cookies, so the link carries a signed token: `GET /api/calendar/link` (guest login required) returns `/api/calendar/<token>.ics`. Anyone holding the link can read the calendar, so share it only with family. Changing `GUEST_PASSWORD` invalidates every issued link. Pass `?lang=vi|en|fr` to change the feed language.
+Calendar apps cannot send login cookies, so the link carries a signed token: `GET /api/calendar/link?clan=<id>` (login required) returns `/api/calendar/<token>.ics` for that clan. Anyone holding the link can read the calendar, so share it only with family. Links issued to an account stop working when root removes that clan from the account or deletes it. Changing `ADMIN_SESSION_SECRET` invalidates account and root links; changing `GUEST_PASSWORD` invalidates legacy shared-password links. Pass `?lang=vi|en|fr` to change the feed language.
+
+## Root, clans and accounts
+
+The archive holds several clans. The admin account (`ADMIN_USERNAME` / `ADMIN_PASSWORD`) is **root**: it opens every clan, edits members, events and locations, and manages clans and accounts from **Quản lý dòng họ và tài khoản** (Clans and accounts) in the footer after signing in.
+
+- **Clans.** Root creates, renames and deletes clans. Deleting a clan removes its members, events and locations and cannot be undone. Name a clan by its family name (for example `Đỗ Văn`); the title then reads "Họ Đỗ Văn". Migration `0002_multi_clan.sql` moves all existing records into one clan named `Default clan`, which keeps showing `CLAN_DISPLAY_NAME` until root renames it.
+- **Member CRUD is root-only.** Root edits the clan currently shown; the clan picker in the header switches clans. Relationships (parents, spouses, event members) cannot cross clans, and each clan has its own clan head and location names.
+- **Accounts.** Root creates accounts that sign in with a password only, on the normal family-password screen, and chooses which clans each account can open. An account sees only those clans and can switch between them in the header. Passwords need at least eight characters and must differ between accounts, because the password alone identifies the account. A new password or a deleted account signs that account out everywhere; removing a clan from an account takes effect on its next request and also stops that account's calendar feed for the clan.
+- Account passwords are stored as an HMAC keyed by `ADMIN_SESSION_SECRET` (or `ADMIN_PASSWORD` when no separate secret is set). Changing that secret invalidates every account password, so root must set new ones.
+- `GUEST_PASSWORD` keeps working as a legacy shared password that opens only the oldest clan (the original archive). Remove the secret once every family member has an account.
+
+The Cloudflare deploy workflow applies the migration (`npm run db:migrate:remote`) before it deploys the Worker.
 
 ## Privacy and data
 

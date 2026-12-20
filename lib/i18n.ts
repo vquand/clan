@@ -4,6 +4,39 @@ export type Locale = (typeof LOCALES)[number];
 export const DEFAULT_LOCALE: Locale = 'vi';
 
 const vi = {
+  clanSwitchLabel: 'Dòng họ',
+  signedInAs: 'Tài khoản: {name}',
+  rootConsole: 'Quản lý dòng họ và tài khoản',
+  rootConsoleIntro:
+    'Tạo dòng họ, cấp tài khoản chỉ dùng mật khẩu và chọn dòng họ mà mỗi tài khoản được xem.',
+  rootClans: 'Dòng họ',
+  rootAccounts: 'Tài khoản',
+  rootAddClan: 'Thêm dòng họ',
+  rootClanName: 'Tên dòng họ',
+  rootClanNameHint: 'Hãy đổi tên, ví dụ “Đỗ Văn”, để tiêu đề hiện “Họ Đỗ Văn”.',
+  rootOpenClan: 'Mở',
+  rootCurrentClan: 'Đang xem',
+  rootRename: 'Đổi tên',
+  rootEdit: 'Sửa',
+  rootDelete: 'Xóa',
+  rootSave: 'Lưu',
+  rootCancel: 'Hủy',
+  rootDeleteClanConfirm:
+    'Xóa họ {name} cùng {members} thành viên và {events} sự kiện? Không thể hoàn tác.',
+  rootClanStats: '{members} thành viên · {accounts} tài khoản',
+  rootNoClans: 'Chưa có dòng họ nào.',
+  rootAddAccount: 'Thêm tài khoản',
+  rootAccountName: 'Tên tài khoản',
+  rootAccountPassword: 'Mật khẩu',
+  rootAccountNewPassword: 'Mật khẩu mới (để trống nếu giữ nguyên)',
+  rootPasswordHint:
+    'Ít nhất 8 ký tự và không trùng với tài khoản khác. Đổi mật khẩu sẽ đăng xuất tài khoản trên mọi thiết bị.',
+  rootAccountClans: 'Được xem các dòng họ',
+  rootAccountNoClans: 'Chưa được xem dòng họ nào',
+  rootDeleteAccountConfirm:
+    'Xóa tài khoản {name}? Tài khoản này sẽ bị đăng xuất ngay.',
+  rootNoAccounts: 'Chưa có tài khoản nào.',
+  noClanAccess: 'Tài khoản này chưa được cấp quyền xem dòng họ nào.',
   languageLabel: 'Ngôn ngữ',
   readingSizeLabel: 'Cỡ chữ',
   readingStandard: 'Cỡ chữ tiêu chuẩn',
@@ -145,6 +178,40 @@ const vi = {
 export type MessageKey = keyof typeof vi;
 
 const en: Record<MessageKey, string> = {
+  clanSwitchLabel: 'Clan',
+  signedInAs: 'Account: {name}',
+  rootConsole: 'Clans and accounts',
+  rootConsoleIntro:
+    'Create clans, issue password-only accounts, and choose which clans each account can open.',
+  rootClans: 'Clans',
+  rootAccounts: 'Accounts',
+  rootAddClan: 'Add clan',
+  rootClanName: 'Clan name',
+  rootClanNameHint:
+    'Rename it, for example to “Đỗ Văn”, so the title reads “Đỗ Văn family”.',
+  rootOpenClan: 'Open',
+  rootCurrentClan: 'Viewing',
+  rootRename: 'Rename',
+  rootEdit: 'Edit',
+  rootDelete: 'Delete',
+  rootSave: 'Save',
+  rootCancel: 'Cancel',
+  rootDeleteClanConfirm:
+    'Delete the {name} clan with {members} members and {events} events? This cannot be undone.',
+  rootClanStats: '{members} members · {accounts} accounts',
+  rootNoClans: 'No clans yet.',
+  rootAddAccount: 'Add account',
+  rootAccountName: 'Account name',
+  rootAccountPassword: 'Password',
+  rootAccountNewPassword: 'New password (leave blank to keep)',
+  rootPasswordHint:
+    'At least 8 characters and different from every other account. A new password signs the account out everywhere.',
+  rootAccountClans: 'Can open these clans',
+  rootAccountNoClans: 'No clans assigned',
+  rootDeleteAccountConfirm:
+    'Delete the account {name}? It is signed out immediately.',
+  rootNoAccounts: 'No accounts yet.',
+  noClanAccess: 'This account has not been given access to any clan yet.',
   languageLabel: 'Language',
   readingSizeLabel: 'Text size',
   readingStandard: 'Standard text',
@@ -283,6 +350,40 @@ const en: Record<MessageKey, string> = {
 };
 
 const fr: Record<MessageKey, string> = {
+  clanSwitchLabel: 'Clan',
+  signedInAs: 'Compte : {name}',
+  rootConsole: 'Clans et comptes',
+  rootConsoleIntro:
+    'Créez des clans, attribuez des comptes à mot de passe et choisissez les clans que chaque compte peut ouvrir.',
+  rootClans: 'Clans',
+  rootAccounts: 'Comptes',
+  rootAddClan: 'Ajouter un clan',
+  rootClanName: 'Nom du clan',
+  rootClanNameHint:
+    'Renommez-le, par exemple « Đỗ Văn », pour afficher « Famille Đỗ Văn ».',
+  rootOpenClan: 'Ouvrir',
+  rootCurrentClan: 'Affiché',
+  rootRename: 'Renommer',
+  rootEdit: 'Modifier',
+  rootDelete: 'Supprimer',
+  rootSave: 'Enregistrer',
+  rootCancel: 'Annuler',
+  rootDeleteClanConfirm:
+    'Supprimer le clan {name} avec {members} membres et {events} événements ? Action irréversible.',
+  rootClanStats: '{members} membres · {accounts} comptes',
+  rootNoClans: 'Aucun clan pour le moment.',
+  rootAddAccount: 'Ajouter un compte',
+  rootAccountName: 'Nom du compte',
+  rootAccountPassword: 'Mot de passe',
+  rootAccountNewPassword: 'Nouveau mot de passe (laisser vide pour conserver)',
+  rootPasswordHint:
+    'Au moins 8 caractères, différent de tous les autres comptes. Un nouveau mot de passe déconnecte le compte partout.',
+  rootAccountClans: 'Clans accessibles',
+  rootAccountNoClans: 'Aucun clan attribué',
+  rootDeleteAccountConfirm:
+    'Supprimer le compte {name} ? Il est déconnecté immédiatement.',
+  rootNoAccounts: 'Aucun compte pour le moment.',
+  noClanAccess: 'Ce compte n’a encore accès à aucun clan.',
   languageLabel: 'Langue',
   readingSizeLabel: 'Taille du texte',
   readingStandard: 'Texte standard',

@@ -54,3 +54,23 @@ export interface AdminLocationInput {
 }
 
 export type AdminData = ClanData;
+
+export interface RootClan {
+  id: string;
+  name: string;
+  memberCount: number;
+  eventCount: number;
+  accountCount: number;
+}
+
+export interface RootAccount {
+  id: string;
+  name: string;
+  clanIds: string[];
+}
+
+export interface RootAccountInput {
+  name?: string;
+  password?: string;
+  clanIds?: string[];
+}

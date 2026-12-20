@@ -21,6 +21,7 @@ import {
   Trash2,
   UserRound,
   Users,
+  UsersRound,
 } from 'lucide-react';
 import Image from 'next/image';
 import type {
@@ -57,6 +58,7 @@ import { AdminEventForm } from '@/components/admin/admin-event-form';
 import { AdminLocationForm } from '@/components/admin/admin-location-form';
 import { AdminMemberForm } from '@/components/admin/admin-member-form';
 import { AdminSiblingOrder } from '@/components/admin/admin-sibling-order';
+import { RootConsole } from '@/components/admin/root-console';
 import { ThemeToggle } from '@/components/theme-toggle';
 import type { ClanEvent, ClanLocation, Member } from '@/data/types';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -116,6 +118,7 @@ import type {
   AdminLocationInput,
   AdminMemberInput,
 } from '@/lib/admin-contract';
+import type { ClanSummary, ClanViewer } from '@/lib/clan-contract';
 
 const tabs = [
   { value: 'calendar', labelKey: 'tabCalendar', icon: CalendarDays },
@@ -1855,16 +1858,32 @@ function adminErrorMessage(error: unknown) {
 
 export function ClanArchive({
   clanDisplayName,
+  clanId = null,
+  clans = [],
+  viewer,
   members,
   events,
   locations = [],
   isSampleData = false,
+  onSelectClan,
+  onReload,
+  onSignOut,
 }: {
   clanDisplayName?: string;
+  /** The clan shown; admin edits go to this clan. */
+  clanId?: string | null;
+  /** Every clan the viewer may switch to. */
+  clans?: ClanSummary[];
+  viewer?: ClanViewer;
   members: Member[];
   events: ClanEvent[];
   locations?: ClanLocation[];
   isSampleData?: boolean;
+  onSelectClan?: (clanId: string) => void;
+  /** Reloads the archive after a sign-in change or a clan change. */
+  onReload?: () => void;
+  /** Signs a password account out. */
+  onSignOut?: () => Promise<void>;
 }) {
   const [activeTab, setActiveTab] = useState('calendar');
   const [selectedMember, setSelectedMember] = useState<Member | null>(null);
@@ -1884,6 +1903,7 @@ export function ClanArchive({
   const [editingLocation, setEditingLocation] = useState<ClanLocation | null>(
     null,
   );
+  const [rootConsoleOpen, setRootConsoleOpen] = useState(false);
   const isAdmin = adminStatus === 'authenticated' && Boolean(adminData);
   const displayedMembers = isAdmin ? (adminData?.members ?? members) : members;
   const savedEvents = isAdmin ? (adminData?.events ?? events) : events;
@@ -1896,7 +1916,7 @@ export function ClanArchive({
 
   async function loadAdminData() {
     if (!adminData) setAdminStatus('loading');
-    const data = await fetchAdminData();
+    const data = await fetchAdminData(clanId);
     setAdminData(data);
     setAdminStatus('authenticated');
     setAdminError('');
@@ -1911,7 +1931,7 @@ export function ClanArchive({
           setAdminStatus('anonymous');
           return;
         }
-        void fetchAdminData()
+        void fetchAdminData(clanId)
           .then((data) => {
             if (!mounted) return;
             setAdminData(data);
@@ -1927,7 +1947,7 @@ export function ClanArchive({
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [clanId]);
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
@@ -2006,9 +2026,10 @@ export function ClanArchive({
     siblingOrderIds?: string[],
   ) {
     const saved = await runAdminMutation(async () => {
-      if (editingMember) await updateMember(editingMember.id, input);
-      else await createMember(input);
-      if (siblingOrderIds?.length) await reorderSiblings(siblingOrderIds);
+      if (editingMember) await updateMember(editingMember.id, input, clanId);
+      else await createMember(input, clanId);
+      if (siblingOrderIds?.length)
+        await reorderSiblings(siblingOrderIds, clanId);
     });
     if (saved) {
       setAddMemberDialogOpen(false);
@@ -2020,52 +2041,59 @@ export function ClanArchive({
     member: Member,
     input: Pick<AdminMemberInput, 'avatarStyle' | 'avatarImageUrl'>,
   ) {
-    return runAdminMutation(() => updateMember(member.id, input));
+    return runAdminMutation(() => updateMember(member.id, input, clanId));
   }
 
   async function saveInlineSiblingOrder(member: Member, order: number) {
     return runAdminMutation(() =>
-      updateMember(member.id, { siblingOrder: order }),
+      updateMember(member.id, { siblingOrder: order }, clanId),
     );
   }
 
   async function removeMember(member: Member) {
     if (!window.confirm(`Delete ${member.fullName}?`)) return;
-    const deleted = await runAdminMutation(() => deleteMember(member.id));
+    const deleted = await runAdminMutation(() =>
+      deleteMember(member.id, clanId),
+    );
     if (deleted && selectedMember?.id === member.id) setSelectedMember(null);
   }
 
   async function saveEvent(input: AdminEventInput) {
     const saved = await runAdminMutation(() =>
-      editingEvent ? updateEvent(editingEvent.id, input) : createEvent(input),
+      editingEvent
+        ? updateEvent(editingEvent.id, input, clanId)
+        : createEvent(input, clanId),
     );
     if (saved) setEventDialogOpen(false);
   }
 
   async function removeEvent(event: ClanEvent) {
     if (!window.confirm(`Delete ${event.title}?`)) return;
-    await runAdminMutation(() => deleteEvent(event.id));
+    await runAdminMutation(() => deleteEvent(event.id, clanId));
   }
 
   async function saveLocation(input: AdminLocationInput) {
     const saved = await runAdminMutation(() =>
       editingLocation
-        ? updateLocation(editingLocation.id, input)
-        : createLocation(input),
+        ? updateLocation(editingLocation.id, input, clanId)
+        : createLocation(input, clanId),
     );
     if (saved) setLocationDialogOpen(false);
   }
 
   async function removeLocation(location: ClanLocation) {
     if (!window.confirm(`Delete ${location.name}?`)) return;
-    await runAdminMutation(() => deleteLocation(location.id));
+    await runAdminMutation(() => deleteLocation(location.id, clanId));
   }
 
   async function logout() {
     await logoutAdmin();
     setAdminData(null);
     setAdminStatus('anonymous');
+    setRootConsoleOpen(false);
     if (activeTab === 'locations') changeTab('calendar');
+    // Root saw every clan; reload with whatever access remains.
+    onReload?.();
   }
   return (
     <main className="archive-shell">
@@ -2090,6 +2118,22 @@ export function ClanArchive({
         </div>
         <div className="header-tools">
           <div className="preference-controls">
+            {clans.length > 1 && clanId && onSelectClan && (
+              <PreferencePicker
+                label={translate(locale, 'clanSwitchLabel')}
+                face={
+                  <span className="clan-picker__face">
+                    {clans.find((clan) => clan.id === clanId)?.name}
+                  </span>
+                }
+                value={clanId}
+                onChange={onSelectClan}
+                options={clans.map((clan) => ({
+                  value: clan.id,
+                  label: clan.name,
+                }))}
+              />
+            )}
             <PreferencePicker
               label={translate(locale, 'languageLabel')}
               face={
@@ -2169,7 +2213,9 @@ export function ClanArchive({
                 ? {
                     pending: adminPending,
                     onSave: async (memberIds) => {
-                      await runAdminMutation(() => reorderSiblings(memberIds));
+                      await runAdminMutation(() =>
+                        reorderSiblings(memberIds, clanId),
+                      );
                     },
                   }
                 : undefined
@@ -2203,6 +2249,7 @@ export function ClanArchive({
           />
           <CalendarSubscribe
             locale={locale}
+            clanId={clanId}
             calendarName={
               clanDisplayName
                 ? translate(locale, 'clanTitle', { name: clanDisplayName })
@@ -2231,10 +2278,44 @@ export function ClanArchive({
         <p>
           {translate(locale, isSampleData ? 'footerSampleNote' : 'footerNote')}
         </p>
+        {isAdmin && (
+          <Button
+            className="archive-admin-trigger root-console-trigger"
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setRootConsoleOpen(true)}
+          >
+            <UsersRound aria-hidden="true" />
+            {translate(locale, 'rootConsole')}
+          </Button>
+        )}
+        {!isAdmin && viewer?.role === 'account' && onSignOut && (
+          <div className="archive-admin-login archive-admin-login--authenticated">
+            <span className="archive-admin-status">
+              <UserRound aria-hidden="true" />
+              {translate(locale, 'signedInAs', { name: viewer.name ?? '' })}
+            </span>
+            <Button
+              className="archive-admin-trigger"
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => void onSignOut()}
+            >
+              <LogOut aria-hidden="true" />
+              {translate(locale, 'adminSignOut')}
+            </Button>
+          </div>
+        )}
         <ArchiveAdminAccess
           locale={locale}
           authenticated={isAdmin}
-          onAuthenticated={loadAdminData}
+          onAuthenticated={async () => {
+            await loadAdminData();
+            // Root can open every clan; refresh the clan list.
+            onReload?.();
+          }}
           onLogout={logout}
         />
       </footer>
@@ -2270,6 +2351,27 @@ export function ClanArchive({
       />
       {isAdmin && (
         <>
+          <Dialog open={rootConsoleOpen} onOpenChange={setRootConsoleOpen}>
+            <DialogContent className="admin-dialog root-console-dialog">
+              <DialogHeader>
+                <DialogTitle>{translate(locale, 'rootConsole')}</DialogTitle>
+                <DialogDescription>
+                  {translate(locale, 'rootConsoleIntro')}
+                </DialogDescription>
+              </DialogHeader>
+              {rootConsoleOpen && (
+                <RootConsole
+                  locale={locale}
+                  currentClanId={clanId}
+                  onOpenClan={(nextClanId) => {
+                    setRootConsoleOpen(false);
+                    onSelectClan?.(nextClanId);
+                  }}
+                  onClansChanged={() => onReload?.()}
+                />
+              )}
+            </DialogContent>
+          </Dialog>
           <Dialog
             open={addMemberDialogOpen}
             onOpenChange={setAddMemberDialogOpen}

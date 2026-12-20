@@ -30,8 +30,12 @@ async function apiError(response: Response) {
   );
 }
 
-export function getClanApiEndpoint(remoteDataEnabled: boolean) {
-  return remoteDataEnabled ? '/api/clan' : null;
+export function getClanApiEndpoint(
+  remoteDataEnabled: boolean,
+  clanId?: string | null,
+) {
+  if (!remoteDataEnabled) return null;
+  return clanId ? `/api/clan?clan=${encodeURIComponent(clanId)}` : '/api/clan';
 }
 
 export async function fetchClanData(
@@ -78,4 +82,32 @@ export async function loginGuest(
     throw new Error('Guest login returned invalid data');
   }
   return { authenticated: true };
+}
+
+export async function logoutGuest(fetcher: typeof fetch = fetch) {
+  const response = await fetcher('/api/guest/logout', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { Accept: 'application/json' },
+  });
+  if (!response.ok) throw await apiError(response);
+}
+
+const SELECTED_CLAN_STORAGE_KEY = 'clan-selected-id';
+
+export function readSelectedClanId() {
+  try {
+    return window.localStorage.getItem(SELECTED_CLAN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function writeSelectedClanId(clanId: string | null) {
+  try {
+    if (clanId) window.localStorage.setItem(SELECTED_CLAN_STORAGE_KEY, clanId);
+    else window.localStorage.removeItem(SELECTED_CLAN_STORAGE_KEY);
+  } catch {
+    // Private browsing can block storage; the server then picks the first clan.
+  }
 }

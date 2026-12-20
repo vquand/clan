@@ -12,8 +12,11 @@ import {
   fetchClanData,
   getClanApiEndpoint,
   loginGuest,
+  logoutGuest,
+  readSelectedClanId,
+  writeSelectedClanId,
 } from '@/lib/clan-api';
-import type { ClanData } from '@/lib/clan-contract';
+import { clanDisplayNameFor, type ClanData } from '@/lib/clan-contract';
 import {
   readCachedClanData,
   writeCachedClanData,
@@ -21,7 +24,7 @@ import {
 
 type LoadState =
   | { status: 'loading' }
-  | { status: 'locked' }
+  | { status: 'locked'; notice?: 'noClanAccess' }
   | { status: 'ready'; data: ClanData; isSample: boolean }
   | { status: 'error' };
 
@@ -80,6 +83,11 @@ export function ClanDataLoader({
   remoteDataEnabled: boolean;
 }) {
   const endpoint = getClanApiEndpoint(remoteDataEnabled);
+
+  // Keeps the archive on screen while it refetches, so language and tab survive a clan switch.
+  function reload() {
+    setAttempt((value) => value + 1);
+  }
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<LoadState>(() =>
     endpoint
@@ -93,7 +101,12 @@ export function ClanDataLoader({
     if (!endpoint) return;
 
     const controller = new AbortController();
-    fetchClanData(endpoint, fetch, controller.signal)
+    const selectedClanId = readSelectedClanId();
+    fetchClanData(
+      getClanApiEndpoint(remoteDataEnabled, selectedClanId) ?? endpoint,
+      fetch,
+      controller.signal,
+    )
       .then((data) => {
         writeCachedClanData(data);
         setState({ status: 'ready', data, isSample: false });
@@ -103,6 +116,16 @@ export function ClanDataLoader({
           return;
         if (error instanceof ClanApiError && error.status === 401) {
           setState({ status: 'locked' });
+          return;
+        }
+        if (error instanceof ClanApiError && error.status === 403) {
+          // A remembered clan whose access was removed: fall back to the first allowed clan.
+          if (selectedClanId) {
+            writeSelectedClanId(null);
+            setAttempt((value) => value + 1);
+            return;
+          }
+          setState({ status: 'locked', notice: 'noClanAccess' });
           return;
         }
 
@@ -120,12 +143,13 @@ export function ClanDataLoader({
       });
 
     return () => controller.abort();
-  }, [attempt, endpoint]);
+  }, [attempt, endpoint, remoteDataEnabled]);
 
   if (state.status === 'locked') {
     return (
       <GuestAccessGate
         clanDisplayName={clanDisplayName}
+        notice={state.notice}
         onUnlock={async (password) => {
           await loginGuest(password);
           setState({ status: 'loading' });
@@ -155,11 +179,24 @@ export function ClanDataLoader({
 
   return (
     <ClanArchive
-      clanDisplayName={clanDisplayName}
+      clanDisplayName={clanDisplayNameFor(state.data.clan, clanDisplayName)}
+      clanId={state.data.clan?.id ?? null}
+      clans={state.data.clans ?? []}
+      viewer={state.data.viewer}
       members={state.data.members}
       events={state.data.events}
       locations={state.data.locations}
       isSampleData={state.isSample}
+      onSelectClan={(clanId) => {
+        writeSelectedClanId(clanId);
+        reload();
+      }}
+      onReload={reload}
+      onSignOut={async () => {
+        await logoutGuest();
+        writeSelectedClanId(null);
+        setState({ status: 'locked' });
+      }}
     />
   );
 }

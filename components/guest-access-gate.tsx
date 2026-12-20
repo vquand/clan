@@ -30,10 +30,12 @@ function adminLoginMessage(error: unknown) {
 
 export function GuestAccessGate({
   clanDisplayName,
+  notice,
   onUnlock,
   onAdminUnlock,
 }: {
   clanDisplayName?: string;
+  notice?: 'noClanAccess';
   onUnlock: (password: string) => Promise<void>;
   onAdminUnlock: (username: string, password: string) => Promise<void>;
 }) {
@@ -96,6 +98,11 @@ export function GuestAccessGate({
         </h1>
         {mode === 'admin' && (
           <p className="guest-access__mode-label">Đăng nhập quản trị</p>
+        )}
+        {notice === 'noClanAccess' && mode === 'guest' && !error && (
+          <p className="guest-access__error">
+            Tài khoản này chưa được cấp quyền xem dòng họ nào.
+          </p>
         )}
         <form onSubmit={submit}>
           {mode === 'guest' ? (
