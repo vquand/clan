@@ -127,10 +127,12 @@ The web app uses these endpoints with HttpOnly cookies. Agents should use the ag
 | Method | Path | Body | Notes |
 |---|---|---|---|
 | POST | `/api/guest/login` | `{ password }` | Accepts an account password or the shared `GUEST_PASSWORD`. Sets the reader cookie, valid for 30 days. Failed tries are rate-limited per IP. |
-| POST | `/api/guest/logout` | | Clears the reader cookie. |
+| POST | `/api/guest/logout` | | Signs out. |
 | GET | `/api/admin/session` | | `{ authenticated }` for the root session. |
 | POST | `/api/admin/login` | `{ username, password }` | Checks `ADMIN_USERNAME`/`ADMIN_PASSWORD`. Sets an 8-hour root cookie. Rate-limited. |
-| POST | `/api/admin/logout` | | Clears the root cookie. |
+| POST | `/api/admin/logout` | | Signs out. |
+
+A browser holds one identity at a time. Each login clears the other identity's cookie: a reader login ends a root session, and a root login ends a reader session. Both logouts clear both cookies.
 
 ### Reading (guest, account or root)
 

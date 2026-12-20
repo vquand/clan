@@ -28,6 +28,8 @@ const vi = {
   colEventDate: 'Ngày',
   colAddress: 'Địa chỉ',
   rootViewArchive: 'Xem gia phả',
+  rootViewArchiveNeedsMembers:
+    'Gia phả hiện ra khi dòng họ có ít nhất 2 thành viên.',
   rootBackToSpace: 'Về không gian root',
   rootSearchMembers: 'Tìm theo tên',
   rootSearchClans: 'Tìm dòng họ',
@@ -240,6 +242,8 @@ const en: Record<MessageKey, string> = {
   colEventDate: 'Date',
   colAddress: 'Address',
   rootViewArchive: 'View archive',
+  rootViewArchiveNeedsMembers:
+    'The archive opens once the clan has at least 2 members.',
   rootBackToSpace: 'Back to root space',
   rootSearchMembers: 'Search by name',
   rootSearchClans: 'Search clans',
@@ -449,6 +453,8 @@ const fr: Record<MessageKey, string> = {
   colEventDate: 'Date',
   colAddress: 'Adresse',
   rootViewArchive: 'Voir les archives',
+  rootViewArchiveNeedsMembers:
+    "Les archives s'ouvrent dès que le clan compte au moins 2 membres.",
   rootBackToSpace: 'Retour à l’espace root',
   rootSearchMembers: 'Rechercher par nom',
   rootSearchClans: 'Rechercher un clan',

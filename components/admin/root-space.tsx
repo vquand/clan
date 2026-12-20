@@ -575,7 +575,13 @@ export function RootSpace({
                       <Button
                         type="button"
                         size="sm"
-                        disabled={pending}
+                        // Readers see a clan only from two members on (readableClans).
+                        disabled={pending || clan.memberCount < 2}
+                        title={
+                          clan.memberCount < 2
+                            ? translate(locale, 'rootViewArchiveNeedsMembers')
+                            : undefined
+                        }
                         onClick={() => onNavigate(clanPath(clan.id))}
                       >
                         <BookOpen aria-hidden="true" />

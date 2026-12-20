@@ -498,15 +498,16 @@ export async function getApiKeyStatus(database) {
 /** Makes a new key, replacing any old one. Returns it once, in `key`. */
 export async function createApiKey(database) {
   const key = API_KEY_PREFIX + randomBytes(32).toString('base64url');
-  await database.transaction([
-    database`DELETE FROM root_api_key`,
-    database`INSERT INTO root_api_key (id, key_hash) VALUES (1, ${apiKeyHash(key)})`,
-  ]);
+  await database`
+    INSERT INTO root_api_key (id, key_hash) VALUES (1, ${apiKeyHash(key)})
+    ON CONFLICT (id) DO UPDATE
+    SET key_hash = excluded.key_hash, created_at = CURRENT_TIMESTAMP
+  `;
   return { ...(await getApiKeyStatus(database)), key };
 }
 
 export async function deleteApiKey(database) {
-  await database.transaction([database`DELETE FROM root_api_key`]);
+  await database`DELETE FROM root_api_key`;
 }
 
 /** Throws 401 unless the request carries the root API key as `Bearer clan_…`. */
