@@ -1,6 +1,6 @@
 # Clan Archive
 
-A mobile-first family archive with member profiles, a family tree, a solar/lunar calendar, Vietnamese, English, and French interfaces, and a protected admin workspace.
+A mobile-first family archive with member profiles, a family tree, a solar/lunar calendar, Vietnamese, English, and French interfaces, and a protected root space for editing.
 
 Production runs entirely on Cloudflare: Workers Static Assets serves the static Vinext frontend, the same Worker serves `/api/*`, and D1 stores the relational archive. Passwords are Worker secrets; the browser receives HttpOnly session cookies. Private data never belongs in the repository or static build.
 
@@ -36,13 +36,15 @@ Calendar apps cannot send login cookies, so the link carries a signed token: `GE
 
 ## Root, clans and accounts
 
-The archive holds several clans. The admin account (`ADMIN_USERNAME` / `ADMIN_PASSWORD`) is **root**: it opens every clan, edits members, events and locations, and manages clans and accounts from **Quản lý dòng họ và tài khoản** (Clans and accounts) in the footer after signing in.
+The archive holds several clans. The admin account (`ADMIN_USERNAME` / `ADMIN_PASSWORD`) is **root**: it opens every clan, edits members, events and locations, and manages clans and accounts in the **root space** (**Không gian root**). Root signs in with **Đăng nhập root** on the sign-in screen or at the bottom of an archive; in an archive, **Về không gian root** goes back.
+
+- **Pages.** `/` lists the clans the viewer may open, or opens the clan straight away when there is only one. `/clan/<id>` is one clan's read-only archive. `/root/clans` and `/root/accounts` are the root space's tabs, and `/root/clan/<id>/edit` is root's editor for one clan, with sections for members, sibling order, events and locations. Other `/root/...` paths show the 404 page.
 
 - **Clans.** Root creates, renames and deletes clans. Deleting a clan removes its members, events and locations and cannot be undone. Name a clan by its family name (for example `Đỗ Văn`); the title then reads "Họ Đỗ Văn". Migration `0002_multi_clan.sql` moves all existing records into one clan named `Default clan`, which keeps showing `CLAN_DISPLAY_NAME` until root renames it.
-- **Member CRUD is root-only.** Root edits the clan currently shown; the clan picker in the header switches clans. Relationships (parents, spouses, event members) cannot cross clans, and each clan has its own clan head and location names.
+- **Member CRUD is root-only.** Root edits a clan in its editor (**Chỉnh sửa** on the clan's row); the archive itself is read-only for everyone. The clan picker in an archive's header switches clans. Relationships (parents, spouses, event members) cannot cross clans, and each clan has its own clan head and location names.
 - **Accounts.** Root creates accounts that sign in with a password only, on the normal family-password screen, and chooses which clans each account can open. An account sees only those clans and can switch between them in the header. Passwords need at least eight characters and must differ between accounts, because the password alone identifies the account. A new password or a deleted account signs that account out everywhere; removing a clan from an account takes effect on its next request and also stops that account's calendar feed for the clan.
 - Account passwords are stored as an HMAC keyed by `ADMIN_SESSION_SECRET` (or `ADMIN_PASSWORD` when no separate secret is set). Changing that secret invalidates every account password, so root must set new ones.
-- `GUEST_PASSWORD` keeps working as a legacy shared password that opens only the oldest clan (the original archive). Remove the secret once every family member has an account.
+- `GUEST_PASSWORD` keeps working as a legacy shared password that opens only the original archive, the `Default clan` that migration `0002` creates. If root deletes that clan, the shared password opens no clan; it never moves on to another one. Remove the secret once every family member has an account.
 
 The Cloudflare deploy workflow applies the migration (`npm run db:migrate:remote`) before it deploys the Worker.
 
@@ -80,13 +82,13 @@ Omit `status` when the life status has not been entered. Use `unknown` only
 when an administrator explicitly records that the family has no current
 contact or specific information.
 
-Optional member fields include `familiarName`, `birthDate`, `siblingOrder`, `deathYear`, `deathDate`, `ageAtDeath`, `ageAtDeathQualifier`, `deathAnniversaryLunar`, `hometown`, `residence`, and `biography`. `siblingOrder` is an oldest-to-youngest rank used when a sibling group has incomplete birth records; the admin reorder control writes the complete group. Updating one member's rank automatically shifts the affected siblings and keeps the group numbered consecutively. Without a complete manual order, the tree uses exact birth date, then birth year. Use `ageAtDeathQualifier` with `exact`, `approximately`, or `under` when the recorded age is qualified. Spouse references must be declared in both member records.
+Optional member fields include `familiarName`, `birthDate`, `siblingOrder`, `deathYear`, `deathDate`, `ageAtDeath`, `ageAtDeathQualifier`, `deathAnniversaryLunar`, `hometown`, `residence`, and `biography`. `siblingOrder` is an oldest-to-youngest rank used when a sibling group has incomplete birth records; the sibling-order section of the clan editor writes the complete group. Updating one member's rank automatically shifts the affected siblings and keeps the group numbered consecutively. Without a complete manual order, the tree uses exact birth date, then birth year. Use `ageAtDeathQualifier` with `exact`, `approximately`, or `under` when the recorded age is qualified. Spouse references must be declared in both member records.
 
 Saving a member's `deathAnniversaryLunar` automatically adds an annual lunar
 death anniversary to the calendar and event reminders. No separate event record
 or yearly setup is needed. Editing or clearing the member's anniversary updates
-the automatic event; explicitly living members are excluded. Admins edit these
-dates through the member profile. An existing annual lunar death-anniversary
+the automatic event; explicitly living members are excluded. Root edits these
+dates in the member form of the clan editor. An existing annual lunar death-anniversary
 event linked to the same member on the same lunar date is used instead, retaining
 its location and any checked solar dates. Other events on that date still appear.
 
@@ -145,10 +147,11 @@ Web App** when that option is shown. On Android, open the archive in Chrome,
 then choose **Install app** or **Add to Home screen** from the browser menu.
 
 The installed app caches its static shell and branded icons for faster reopen.
-Repeat navigations serve the cached frontend immediately while the latest page
-is refreshed in the background, so deployments become available without making
-the first screen wait for the network. The first visit still needs the network;
-an offline visit uses the cached shell. Clan API requests, guest/admin
+Page loads try the network first, so a new deployment shows at once; the saved
+page is the fallback when there is no connection. Only an HTML page replaces
+the saved page. The first visit still needs the network. Offline, the app shows
+the last clan opened and the clan list from the last sign-in; signing out
+removes that offline copy from the device. Clan API requests, guest/admin
 sessions, and all data mutations remain network-only and are never cached by
 the service worker.
 

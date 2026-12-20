@@ -34,7 +34,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import {
-  AdminApiError,
+  adminErrorMessage,
   createRootAccount,
   createRootClan,
   deleteRootAccount,
@@ -54,19 +54,7 @@ import {
 import { useDocumentHead } from '@/hooks/use-document-head';
 import { compressAvatarImage } from '@/lib/avatar-image';
 import { fuzzyMatch } from '@/lib/utils';
-import {
-  DEFAULT_LOCALE,
-  LANGUAGE_NAMES,
-  LOCALES,
-  type Locale,
-  translate,
-} from '@/lib/i18n';
-
-function errorMessage(error: unknown) {
-  if (error instanceof AdminApiError || error instanceof Error)
-    return error.message;
-  return 'The request failed.';
-}
+import { LANGUAGE_NAMES, LOCALES, type Locale, translate } from '@/lib/i18n';
 
 function ClanCheckboxes({
   idPrefix,
@@ -225,15 +213,18 @@ function AccountForm({
  */
 export function RootSpace({
   view,
+  locale,
+  onLocaleChange: setLocale,
   onNavigate,
   onSignOut,
 }: {
   view: RootView;
+  locale: Locale;
+  onLocaleChange: (locale: Locale) => void;
   /** Pushes a new path and loads its view. */
   onNavigate: (path: string) => void;
   onSignOut: () => Promise<void>;
 }) {
-  const [locale, setLocale] = useState<Locale>(DEFAULT_LOCALE);
   const [tab, setTabState] = useState<RootTab | 'clan'>(view.tab);
   const editClanId = view.tab === 'clan' ? view.clanId : null;
   function setTab(value: RootTab) {
@@ -248,7 +239,7 @@ export function RootSpace({
   const [accounts, setAccounts] = useState<RootAccount[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<unknown>(null);
   const [newClanName, setNewClanName] = useState<string | null>(null);
   const [clanQuery, setClanQuery] = useState('');
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(
@@ -275,7 +266,7 @@ export function RootSpace({
         setLoaded(true);
       })
       .catch((caught: unknown) => {
-        if (active) setError(errorMessage(caught));
+        if (active) setError(caught);
       });
     return () => {
       active = false;
@@ -293,13 +284,13 @@ export function RootSpace({
 
   async function run(action: () => Promise<unknown>) {
     setPending(true);
-    setError('');
+    setError(null);
     try {
       await action();
       await refresh();
       return true;
     } catch (caught) {
-      setError(errorMessage(caught));
+      setError(caught);
       return false;
     } finally {
       setPending(false);
@@ -415,9 +406,9 @@ export function RootSpace({
         ))}
       </nav>
 
-      {error && (
+      {error !== null && (
         <p className="admin-error admin-error--banner" role="alert">
-          {error}
+          {adminErrorMessage(error, locale)}
         </p>
       )}
 
@@ -440,7 +431,7 @@ export function RootSpace({
               type="button"
               disabled={pending}
               onClick={() => {
-                setError('');
+                setError(null);
                 setNewClanName('');
               }}
             >
@@ -736,9 +727,9 @@ export function RootSpace({
             <DialogTitle>{translate(locale, 'rootAddClan')}</DialogTitle>
           </DialogHeader>
           <form className="admin-form" onSubmit={addClan}>
-            {error && (
+            {error !== null && (
               <p className="admin-error" role="alert">
-                {error}
+                {adminErrorMessage(error, locale)}
               </p>
             )}
             <div className="admin-field">

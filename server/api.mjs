@@ -20,6 +20,7 @@ import {
   deleteAccount,
   deleteClan,
   findAccountByPassword,
+  guestClans,
   hasRootSession,
   httpError,
   listAccounts,
@@ -1374,7 +1375,7 @@ async function resolveCalendarClan(env, database, token) {
       CALENDAR_TOKEN_SUBJECT
   ) {
     if (!database) return { id: null, name: null };
-    return (await listClans(database))[0] ?? null;
+    return (await guestClans(database))[0] ?? null;
   }
   return null;
 }

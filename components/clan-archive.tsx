@@ -69,7 +69,6 @@ import {
   type CalendarEvent,
 } from '@/lib/clan';
 import {
-  DEFAULT_LOCALE,
   getIntlLocale,
   LANGUAGE_NAMES,
   type Locale,
@@ -1340,6 +1339,8 @@ function MemberDetail({
 }
 
 export function ClanArchive({
+  locale,
+  onLocaleChange: setLocale,
   clanDisplayName,
   clanId = null,
   clans = [],
@@ -1351,6 +1352,8 @@ export function ClanArchive({
   onSignOut,
   onOpenRootSpace,
 }: {
+  locale: Locale;
+  onLocaleChange: (locale: Locale) => void;
   clanDisplayName?: string;
   /** The clan shown. */
   clanId?: string | null;
@@ -1368,7 +1371,6 @@ export function ClanArchive({
 }) {
   const [activeTab, setActiveTab] = useState('calendar');
   const [selectedMember, setSelectedMember] = useState<Member | null>(null);
-  const [locale, setLocale] = useState<Locale>(DEFAULT_LOCALE);
   const [readingSize, setReadingSize] = useState<ReadingSize>('standard');
   const displayedEvents = useMemo(
     () => getCalendarEvents(members, events, locale),
@@ -1543,7 +1545,7 @@ export function ClanArchive({
         {isSampleData && <p>{translate(locale, 'footerSampleNote')}</p>}
         {viewer?.role === 'root' && onOpenRootSpace && (
           <Button
-            className="archive-admin-trigger root-console-trigger"
+            className="archive-admin-trigger root-space-trigger"
             type="button"
             variant="outline"
             size="sm"

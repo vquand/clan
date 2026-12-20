@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { AdminApiError } from '@/lib/admin-api';
 import { ClanApiError } from '@/lib/clan-api';
+import { DEFAULT_LOCALE, translate } from '@/lib/i18n';
 
 function guestLoginMessage(error: unknown) {
   if (error instanceof ClanApiError) {
@@ -23,9 +24,10 @@ function adminLoginMessage(error: unknown) {
     if (error.status === 401) return 'Tên đăng nhập hoặc mật khẩu không đúng.';
     if (error.status === 429)
       return 'Đã thử quá nhiều lần. Vui lòng chờ 15 phút rồi thử lại.';
-    if (error.status === 503) return 'Quản trị chưa được cấu hình.';
+    if (error.status === 503)
+      return translate(DEFAULT_LOCALE, 'adminConfigError');
   }
-  return 'Chưa thể đăng nhập quản trị. Vui lòng thử lại.';
+  return 'Chưa thể đăng nhập root. Vui lòng thử lại.';
 }
 
 export function GuestAccessGate({
@@ -101,7 +103,7 @@ export function GuestAccessGate({
         )}
         {notice === 'noClanAccess' && mode === 'guest' && !error && (
           <p className="guest-access__error">
-            Tài khoản này chưa được cấp quyền xem dòng họ nào.
+            {translate(DEFAULT_LOCALE, 'noClanAccess')}
           </p>
         )}
         <form onSubmit={submit}>
@@ -149,7 +151,7 @@ export function GuestAccessGate({
                 />
               </div>
               <label className="sr-only" htmlFor="guest-admin-password">
-                Mật khẩu quản trị
+                Mật khẩu root
               </label>
               <div className="guest-access__input">
                 <KeyRound aria-hidden="true" />
@@ -160,7 +162,7 @@ export function GuestAccessGate({
                   required
                   value={adminPassword}
                   onChange={(event) => setAdminPassword(event.target.value)}
-                  placeholder="Mật khẩu quản trị"
+                  placeholder="Mật khẩu root"
                   aria-invalid={Boolean(error)}
                   aria-describedby={error ? errorId : undefined}
                   disabled={pending}
@@ -200,7 +202,9 @@ export function GuestAccessGate({
         disabled={pending}
       >
         <ShieldCheck aria-hidden="true" />
-        {mode === 'guest' ? 'Quản trị root' : 'Quay lại mật khẩu gia đình'}
+        {mode === 'guest'
+          ? translate(DEFAULT_LOCALE, 'adminLink')
+          : 'Quay lại mật khẩu gia đình'}
       </Button>
     </main>
   );

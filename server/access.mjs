@@ -78,6 +78,17 @@ async function accountClans(database, accountId) {
   return rows.map(clanSummary);
 }
 
+/**
+ * The legacy shared guest password opens only the pre-multi-clan archive, the
+ * clan migration 0002 created. Once root deletes it, that password opens none;
+ * it never moves on to the next clan.
+ */
+export async function guestClans(database) {
+  return (await listClans(database)).filter(
+    (clan) => clan.id === DEFAULT_CLAN_ID,
+  );
+}
+
 export function hasRootSession(request, env) {
   const config = getAdminConfig(env);
   if (!config) return false;
@@ -91,7 +102,7 @@ export function hasRootSession(request, env) {
 /**
  * Who is asking, and which clans they may read. Root reads every clan.
  * An account reads the clans root assigned to it. The legacy shared guest
- * password reads only the oldest clan, which holds the pre-multi-clan data.
+ * password reads only the original clan (see guestClans).
  */
 export async function resolveViewer(request, env, database) {
   if (hasRootSession(request, env)) {
@@ -134,8 +145,7 @@ export async function resolveViewer(request, env, database) {
     verifySessionToken(token, guestConfig.sessionSecret) === 'guest'
   ) {
     if (!database) return { role: 'guest', name: null, clans: null };
-    const clans = await listClans(database);
-    return { role: 'guest', name: null, clans: clans.slice(0, 1) };
+    return { role: 'guest', name: null, clans: await guestClans(database) };
   }
   return null;
 }

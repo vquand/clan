@@ -7,6 +7,7 @@ import type {
   RootAccountInput,
   RootClan,
 } from './admin-contract';
+import { type Locale, translate } from './i18n';
 
 interface ApiErrorBody {
   error?: { code?: string; message?: string };
@@ -24,9 +25,22 @@ export class AdminApiError extends Error {
   }
 }
 
-/** Scopes an admin path to one clan; without a clan the server uses the oldest clan. */
-function inClan(path: string, clanId?: string | null) {
-  return clanId ? `${path}?clan=${encodeURIComponent(clanId)}` : path;
+/** A message for the root screens in the chosen language. */
+export function adminErrorMessage(error: unknown, locale: Locale) {
+  if (error instanceof AdminApiError) {
+    if (error.code === 'CLAN_NAME_TAKEN')
+      return translate(locale, 'rootClanNameTaken');
+    if (error.code === 'ACCOUNT_PASSWORD_TAKEN')
+      return translate(locale, 'rootPasswordTaken');
+    // Other request errors (a field check, a family-tree loop) keep the server's words.
+    if (error.status < 500 && error.code) return error.message;
+  }
+  return translate(locale, 'requestFailed');
+}
+
+/** Scopes an admin path to one clan; the clan is required, because without it the server edits the oldest clan. */
+function inClan(path: string, clanId: string) {
+  return `${path}?clan=${encodeURIComponent(clanId)}`;
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -72,11 +86,11 @@ export function logoutAdmin() {
   });
 }
 
-export function fetchAdminData(clanId?: string | null) {
+export function fetchAdminData(clanId: string) {
   return request<AdminData>(inClan('/api/admin/data', clanId));
 }
 
-export function createMember(input: AdminMemberInput, clanId?: string | null) {
+export function createMember(input: AdminMemberInput, clanId: string) {
   return request<AdminData['members'][number]>(
     inClan('/api/admin/members', clanId),
     {
@@ -89,7 +103,7 @@ export function createMember(input: AdminMemberInput, clanId?: string | null) {
 export function updateMember(
   id: string,
   input: Partial<AdminMemberInput>,
-  clanId?: string | null,
+  clanId: string,
 ) {
   return request<AdminData['members'][number]>(
     inClan(`/api/admin/members/${id}`, clanId),
@@ -100,7 +114,7 @@ export function updateMember(
   );
 }
 
-export function reorderSiblings(memberIds: string[], clanId?: string | null) {
+export function reorderSiblings(memberIds: string[], clanId: string) {
   return request<AdminData['members']>(
     inClan('/api/admin/siblings/reorder', clanId),
     {
@@ -110,7 +124,7 @@ export function reorderSiblings(memberIds: string[], clanId?: string | null) {
   );
 }
 
-export function deleteMember(id: string, clanId?: string | null) {
+export function deleteMember(id: string, clanId: string) {
   return request<{ deleted: true }>(
     inClan(`/api/admin/members/${id}`, clanId),
     {
@@ -119,7 +133,7 @@ export function deleteMember(id: string, clanId?: string | null) {
   );
 }
 
-export function createEvent(input: AdminEventInput, clanId?: string | null) {
+export function createEvent(input: AdminEventInput, clanId: string) {
   return request<AdminData['events'][number]>(
     inClan('/api/admin/events', clanId),
     {
@@ -132,7 +146,7 @@ export function createEvent(input: AdminEventInput, clanId?: string | null) {
 export function updateEvent(
   id: string,
   input: Partial<AdminEventInput>,
-  clanId?: string | null,
+  clanId: string,
 ) {
   return request<AdminData['events'][number]>(
     inClan(`/api/admin/events/${id}`, clanId),
@@ -143,16 +157,13 @@ export function updateEvent(
   );
 }
 
-export function deleteEvent(id: string, clanId?: string | null) {
+export function deleteEvent(id: string, clanId: string) {
   return request<{ deleted: true }>(inClan(`/api/admin/events/${id}`, clanId), {
     method: 'DELETE',
   });
 }
 
-export function createLocation(
-  input: AdminLocationInput,
-  clanId?: string | null,
-) {
+export function createLocation(input: AdminLocationInput, clanId: string) {
   return request<NonNullable<AdminData['locations']>[number]>(
     inClan('/api/admin/locations', clanId),
     {
@@ -165,7 +176,7 @@ export function createLocation(
 export function updateLocation(
   id: string,
   input: AdminLocationInput,
-  clanId?: string | null,
+  clanId: string,
 ) {
   return request<NonNullable<AdminData['locations']>[number]>(
     inClan(`/api/admin/locations/${id}`, clanId),
@@ -176,7 +187,7 @@ export function updateLocation(
   );
 }
 
-export function deleteLocation(id: string, clanId?: string | null) {
+export function deleteLocation(id: string, clanId: string) {
   return request<{ deleted: true }>(
     inClan(`/api/admin/locations/${id}`, clanId),
     {

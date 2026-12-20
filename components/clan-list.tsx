@@ -8,23 +8,24 @@ import { Card, CardHeader, CardTitle } from '@/components/ui/card';
 import { useDocumentHead } from '@/hooks/use-document-head';
 import { clanPath } from '@/lib/clan-api';
 import { clanDisplayNameFor, type ClanSummary } from '@/lib/clan-contract';
-import { DEFAULT_LOCALE, translate } from '@/lib/i18n';
+import { type Locale, translate } from '@/lib/i18n';
 
 /** Landing page: one card per clan the signed-in viewer may open. */
 export function ClanList({
   clans,
+  locale,
   fallbackName,
   onOpenClan,
   onOpenRootSpace,
   onSignOut,
 }: {
   clans: ClanSummary[];
+  locale: Locale;
   fallbackName?: string;
   onOpenClan: (clanId: string) => void;
   onOpenRootSpace?: () => void;
   onSignOut: () => Promise<void>;
 }) {
-  const locale = DEFAULT_LOCALE;
   useDocumentHead(translate(locale, 'clanListTitle'));
   return (
     <main className="archive-shell root-space">
@@ -60,7 +61,7 @@ export function ClanList({
                 <a
                   className="clan-list__link"
                   href={clanPath(clan.id)}
-                  aria-label={`Họ ${name}`}
+                  aria-label={translate(locale, 'clanTitle', { name })}
                   onClick={(event) => {
                     if (event.metaKey || event.ctrlKey || event.shiftKey)
                       return;
@@ -78,7 +79,9 @@ export function ClanList({
                         src={clan.avatarImageUrl ?? '/clan-emblem.png'}
                         alt=""
                       />
-                      <CardTitle>Họ {name}</CardTitle>
+                      <CardTitle>
+                        {translate(locale, 'clanTitle', { name })}
+                      </CardTitle>
                     </CardHeader>
                     <span className="clan-list__open">
                       <BookOpen aria-hidden="true" />

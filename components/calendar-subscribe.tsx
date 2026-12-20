@@ -15,7 +15,13 @@ import { type Locale, translate } from '@/lib/i18n';
 type FeedState =
   | { status: 'loading' }
   | { status: 'error' }
-  | { status: 'ready'; httpsUrl: string; webcalUrl: string };
+  | {
+      status: 'ready';
+      /** The clan the link belongs to. */
+      clanId: string | null;
+      httpsUrl: string;
+      webcalUrl: string;
+    };
 
 export function CalendarSubscribe({
   locale,
@@ -26,7 +32,12 @@ export function CalendarSubscribe({
   clanId?: string | null;
   calendarName?: string;
 }) {
-  const [feed, setFeed] = useState<FeedState>({ status: 'loading' });
+  const [loadedFeed, setFeed] = useState<FeedState>({ status: 'loading' });
+  // After a clan switch the previous clan's link stays in state until the new one loads.
+  const feed: FeedState =
+    loadedFeed.status === 'ready' && loadedFeed.clanId !== (clanId ?? null)
+      ? { status: 'loading' }
+      : loadedFeed;
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -54,6 +65,7 @@ export function CalendarSubscribe({
         const rest = `${window.location.host}${path}?${query.toString()}`;
         setFeed({
           status: 'ready',
+          clanId: clanId ?? null,
           httpsUrl: `${window.location.protocol}//${rest}`,
           // iOS and macOS open webcal:// links in the Calendar subscription sheet.
           webcalUrl: `webcal://${rest}`,

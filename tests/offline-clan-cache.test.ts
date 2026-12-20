@@ -1,6 +1,7 @@
 import { deepStrictEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  clearCachedClanData,
   readCachedClanData,
   writeCachedClanData,
 } from '../lib/offline-clan-cache.ts';
@@ -14,6 +15,10 @@ class MemoryStorage {
 
   setItem(key: string, value: string) {
     this.values.set(key, value);
+  }
+
+  removeItem(key: string) {
+    this.values.delete(key);
   }
 }
 
@@ -41,6 +46,14 @@ void test('offline clan cache round-trips validated clan data', () => {
 
   ok(writeCachedClanData(clanData, storage));
   deepStrictEqual(readCachedClanData(storage), clanData);
+});
+
+void test('signing out clears the offline clan copy', () => {
+  const storage = new MemoryStorage();
+
+  ok(writeCachedClanData(clanData, storage));
+  clearCachedClanData(storage);
+  equal(readCachedClanData(storage), null);
 });
 
 void test('offline clan cache ignores malformed or invalid data', () => {

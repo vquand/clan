@@ -701,6 +701,15 @@ void test('Root manages clans and password accounts, and each account reads only
     (await request('/api/clan', 'GET', undefined, renewed)).status,
     403,
   );
+  // The shared password never moves on to the next clan.
+  assert.equal(
+    (await request('/api/clan', 'GET', undefined, guest)).status,
+    403,
+  );
+  assert.equal(
+    (await request('/api/calendar/link', 'GET', undefined, guest)).status,
+    403,
+  );
   await json(
     await request(
       `/api/admin/accounts/${account.id}`,
@@ -731,7 +740,17 @@ void test('Worker serves the app page for client-routed paths', async () => {
     '/root/clan/abc/edit',
     '/clan/abc',
     '/missing',
+    '/root/nope',
+    '/root/clan/abc',
   ])
     await worker.fetch(new Request(`https://clan.example${path}`), env);
-  assert.deepEqual(seen, ['/', '/', '/', '/', '/missing']);
+  assert.deepEqual(seen, [
+    '/',
+    '/',
+    '/',
+    '/',
+    '/missing',
+    '/root/nope',
+    '/root/clan/abc',
+  ]);
 });

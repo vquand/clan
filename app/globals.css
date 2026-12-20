@@ -2553,80 +2553,21 @@ html.dark[data-platform='ios'] .main-nav [data-active] {
   }
 }
 
-/* Root console: clans and password-only accounts. */
+/* Root space: clan picker, account form and clan checkboxes. */
 .clan-picker__face {
   max-width: 9rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.root-console-trigger {
+.root-space-trigger {
   align-self: flex-end;
-}
-.root-console {
-  display: grid;
-  gap: 1.5rem;
-}
-.root-section {
-  display: grid;
-  gap: 0.75rem;
-}
-.root-section h3 {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  margin: 0;
-  color: var(--primary);
-  font-size: 1rem;
-  font-weight: 750;
-}
-.root-section h3 svg {
-  width: 1rem;
-  height: 1rem;
-}
-.root-section h4 {
-  margin: 0.5rem 0 0;
-  font-size: 0.9rem;
-  font-weight: 700;
-}
-.root-list {
-  display: grid;
-  gap: 0.5rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.root-list__item {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0.5rem 0.75rem;
-  padding: 0.65rem 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: 0.75rem;
-}
-.root-list__item--form {
-  display: block;
-}
-.root-list__text {
-  display: grid;
-  min-width: 0;
-  gap: 0.15rem;
-}
-.root-list__text small {
-  color: var(--muted-foreground);
 }
 .root-list__actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 0.35rem;
-}
-.root-list__current {
-  color: var(--muted-foreground);
-  font-size: 0.78rem;
-  font-weight: 650;
 }
 .root-inline-form {
   display: flex;

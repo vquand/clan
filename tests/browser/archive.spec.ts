@@ -220,7 +220,7 @@ test('unlocks the archive with one shared family password', async ({
 
   const password = page.getByLabel('Mật khẩu gia đình');
   const accessPanel = page.locator('.guest-access__panel');
-  const adminSwitch = page.getByRole('button', { name: 'Quản trị' });
+  const adminSwitch = page.getByRole('button', { name: 'Đăng nhập root' });
   const panelBox = await accessPanel.boundingBox();
   const adminSwitchBox = await adminSwitch.boundingBox();
   expect(panelBox).not.toBeNull();
@@ -232,7 +232,7 @@ test('unlocks the archive with one shared family password', async ({
   await adminSwitch.click();
   await expect(password).toHaveCount(0);
   await expect(page.getByLabel('Tên đăng nhập')).toBeFocused();
-  await expect(page.getByLabel('Mật khẩu quản trị')).toBeVisible();
+  await expect(page.getByLabel('Mật khẩu root')).toBeVisible();
 
   await page
     .getByRole('button', { name: 'Quay lại mật khẩu gia đình' })
@@ -299,9 +299,9 @@ test('root signs in from the shared access screen and lands in the root space', 
   });
 
   await page.goto('/');
-  await page.getByRole('button', { name: 'Quản trị' }).click();
+  await page.getByRole('button', { name: 'Đăng nhập root' }).click();
   await page.getByLabel('Tên đăng nhập').fill('admin');
-  await page.getByLabel('Mật khẩu quản trị').fill('admin-password');
+  await page.getByLabel('Mật khẩu root').fill('admin-password');
   await page.getByRole('button', { name: 'Đăng nhập' }).click();
 
   await openArchiveFromRootSpace(page);
@@ -925,11 +925,11 @@ test('admin access stays minimal at the bottom of the archive', async ({
   await expect(adminAccess).toBeVisible();
   await expect(adminAccess).toHaveAttribute('data-expanded', 'false');
   await expect(
-    adminAccess.getByRole('button', { name: 'Quản trị' }),
+    adminAccess.getByRole('button', { name: 'Đăng nhập root' }),
   ).toBeVisible();
   await expect(adminAccess.getByLabel('Tên đăng nhập')).toHaveCount(0);
 
-  await adminAccess.getByRole('button', { name: 'Quản trị' }).click();
+  await adminAccess.getByRole('button', { name: 'Đăng nhập root' }).click();
 
   await expect(adminAccess).toHaveAttribute('data-expanded', 'true');
   await expect(adminAccess.getByLabel('Tên đăng nhập')).toBeVisible();
@@ -991,10 +991,10 @@ test('root sign-in from the archive footer opens the root space, and the archive
   });
 
   await page.goto('/');
-  await page.getByRole('button', { name: 'Quản trị' }).click();
+  await page.getByRole('button', { name: 'Đăng nhập root' }).click();
   await page.getByLabel('Tên đăng nhập').fill('admin');
   await page.getByLabel('Mật khẩu').fill('secret');
-  await page.getByRole('button', { name: 'Quản trị' }).click();
+  await page.getByRole('button', { name: 'Đăng nhập root' }).click();
 
   await openArchiveFromRootSpace(page);
   await expect(page).toHaveURL(/\/clan\//);

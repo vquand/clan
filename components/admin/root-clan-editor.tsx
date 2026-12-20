@@ -27,7 +27,7 @@ import {
 } from '@/components/ui/table';
 import type { ClanEvent, ClanLocation, Member } from '@/data/types';
 import {
-  AdminApiError,
+  adminErrorMessage,
   createEvent,
   createLocation,
   createMember,
@@ -52,12 +52,6 @@ import { fuzzyMatch } from '@/lib/utils';
 
 type Section = 'members' | 'siblings' | 'events' | 'locations';
 
-function errorMessage(error: unknown) {
-  if (error instanceof AdminApiError || error instanceof Error)
-    return error.message;
-  return 'The request failed.';
-}
-
 function genderLabel(member: Member, locale: Locale) {
   return translate(
     locale,
@@ -72,7 +66,7 @@ function genderLabel(member: Member, locale: Locale) {
 function statusLabel(member: Member, locale: Locale) {
   if (member.status === 'living') return translate(locale, 'living');
   if (member.status === 'deceased') return translate(locale, 'deceased');
-  return '—';
+  return translate(locale, 'unknown');
 }
 
 function eventTypeLabel(event: ClanEvent, locale: Locale) {
@@ -154,7 +148,7 @@ export function RootClanEditor({
   const [section, setSection] = useState<Section>('members');
   const [data, setData] = useState<AdminData | null>(null);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<unknown>(null);
   const [memberQuery, setMemberQuery] = useState('');
   const [memberDialog, setMemberDialog] = useState<{
     member: Member | null;
@@ -173,7 +167,7 @@ export function RootClanEditor({
         if (active) setData(next);
       })
       .catch((caught: unknown) => {
-        if (active) setError(errorMessage(caught));
+        if (active) setError(caught);
       });
     return () => {
       active = false;
@@ -182,13 +176,13 @@ export function RootClanEditor({
 
   async function run(action: () => Promise<unknown>) {
     setPending(true);
-    setError('');
+    setError(null);
     try {
       await action();
       setData(await fetchAdminData(clanId));
       return true;
     } catch (caught) {
-      setError(errorMessage(caught));
+      setError(caught);
       return false;
     } finally {
       setPending(false);
@@ -196,9 +190,7 @@ export function RootClanEditor({
   }
 
   function confirmDelete(name: string) {
-    return window.confirm(
-      translate(locale, 'rootDeleteMemberConfirm', { name }),
-    );
+    return window.confirm(translate(locale, 'rootDeleteConfirm', { name }));
   }
 
   const members = data?.members ?? [];
@@ -284,9 +276,9 @@ export function RootClanEditor({
         </nav>
       </div>
 
-      {error && (
+      {error !== null && (
         <p className="admin-error" role="alert">
-          {error}
+          {adminErrorMessage(error, locale)}
         </p>
       )}
 

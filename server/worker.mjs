@@ -4,9 +4,10 @@ import { createD1Database, createD1LoginLimiter } from './d1.mjs';
 const worker = {
   async fetch(request, env) {
     const url = new URL(request.url);
-    // Client-routed views share the one static page.
+    // Client-routed views share the one static page; other /root paths get the 404 page.
+    // Keep the tab names in step with ROOT_TABS in lib/clan-api.ts.
     if (
-      /^\/(root(\/[^/]*|\/clan\/[^/]+\/edit)?|clan\/[^/]+)\/?$/.test(
+      /^\/(root(\/(clans|accounts)|\/clan\/[^/]+\/edit)?|clan\/[^/]+)\/?$/.test(
         url.pathname,
       )
     ) {

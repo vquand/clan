@@ -27,7 +27,9 @@ import {
   type ClanSummary,
   type ClanViewer,
 } from '@/lib/clan-contract';
+import { DEFAULT_LOCALE, type Locale, translate } from '@/lib/i18n';
 import {
+  clearCachedClanData,
   readCachedClanData,
   writeCachedClanData,
 } from '@/lib/offline-clan-cache';
@@ -96,9 +98,9 @@ function DataLoadState({
         <h1>
           {isLoading
             ? name
-              ? `Họ ${name}`
+              ? translate(DEFAULT_LOCALE, 'clanTitle', { name })
               : routeKind === 'root'
-                ? 'Không gian root'
+                ? translate(DEFAULT_LOCALE, 'rootSpaceTitle')
                 : 'Gia phả dòng họ'
             : routeKind === 'home'
               ? 'Chưa tải được danh sách'
@@ -111,7 +113,7 @@ function DataLoadState({
               : routeKind === 'home'
                 ? 'Đang mở danh sách'
                 : 'Đang mở'
-            : 'Chưa kết nối được. Bạn thử lại nhé.'}
+            : 'Chưa kết nối được. Vui lòng thử lại.'}
         </p>
         {!isLoading && (
           <Button type="button" onClick={onRetry}>
@@ -140,6 +142,8 @@ export function ClanDataLoader({
     setAttempt((value) => value + 1);
   }
   const [attempt, setAttempt] = useState(0);
+  // One language for every view, so moving between root, the list and an archive keeps it.
+  const [locale, setLocale] = useState<Locale>(DEFAULT_LOCALE);
   const [state, setState] = useState<LoadState>(() =>
     endpoint
       ? { status: 'loading' }
@@ -208,6 +212,13 @@ export function ClanDataLoader({
         if (!data) return;
         // Several clans: list them. One (the API sent its records already): open it.
         if (!clanId && (data.clans?.length ?? 0) > 1) {
+          // Keep the last opened clan's records offline; refresh only the list and viewer.
+          const cached = readCachedClanData();
+          writeCachedClanData(
+            cached
+              ? { ...cached, clans: data.clans, viewer: data.viewer }
+              : data,
+          );
           setState({
             status: 'list',
             clans: data.clans ?? [],
@@ -246,7 +257,11 @@ export function ClanDataLoader({
         const cachedData =
           error instanceof TypeError ? readCachedClanData() : null;
         if (cachedData && !clanId && (cachedData.clans?.length ?? 0) > 1) {
-          setState({ status: 'list', clans: cachedData.clans ?? [] });
+          setState({
+            status: 'list',
+            clans: cachedData.clans ?? [],
+            viewer: cachedData.viewer,
+          });
           return;
         }
         // The one cached clan stands in only for its own URL.
@@ -285,9 +300,12 @@ export function ClanDataLoader({
     return (
       <RootSpace
         view={state.view}
+        locale={locale}
+        onLocaleChange={setLocale}
         onNavigate={(path) => navigate(path)}
         onSignOut={async () => {
           await logoutAdmin();
+          clearCachedClanData();
           navigate('/');
         }}
       />
@@ -299,6 +317,7 @@ export function ClanDataLoader({
     return (
       <ClanList
         clans={state.clans}
+        locale={locale}
         fallbackName={clanDisplayName}
         onOpenClan={(id) =>
           navigate(
@@ -312,6 +331,7 @@ export function ClanDataLoader({
         onOpenRootSpace={isRoot ? openRootSpace : undefined}
         onSignOut={async () => {
           await (isRoot ? logoutAdmin() : logoutGuest());
+          clearCachedClanData();
           setState({ status: 'locked' });
         }}
       />
@@ -334,6 +354,8 @@ export function ClanDataLoader({
 
   return (
     <ClanArchive
+      locale={locale}
+      onLocaleChange={setLocale}
       clanDisplayName={clanDisplayNameFor(state.data.clan, clanDisplayName)}
       clanId={state.data.clan?.id ?? null}
       clans={state.data.clans ?? []}
@@ -351,6 +373,7 @@ export function ClanDataLoader({
       }}
       onSignOut={async () => {
         await logoutGuest();
+        clearCachedClanData();
         window.history.replaceState(null, '', '/');
         setState({ status: 'locked' });
       }}
