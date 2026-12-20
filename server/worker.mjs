@@ -71,7 +71,11 @@ const worker = {
         headers = value;
       },
       end(body) {
-        response = new Response(body ?? null, { status, headers });
+        // Set-Cookie may be a list; each value needs its own header line.
+        const out = new Headers();
+        for (const [name, value] of Object.entries(headers ?? {}))
+          for (const item of [value].flat()) out.append(name, String(item));
+        response = new Response(body ?? null, { status, headers: out });
       },
     });
     return response;
