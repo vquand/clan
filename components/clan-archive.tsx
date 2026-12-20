@@ -292,10 +292,7 @@ function MemberAvatar({
 function memberCardClassName(baseClass: string, member: Member) {
   const memorialClass =
     member.status === 'deceased' ? ` ${baseClass}--deceased` : '';
-  // Married into this clan: sons-in-law and daughters-in-law.
-  const marriedInClass =
-    member.clanRelation === 'marriage' ? ` ${baseClass}--married-in` : '';
-  return `${baseClass} ${baseClass}--${member.gender}${memorialClass}${marriedInClass}`;
+  return `${baseClass} ${baseClass}--${member.gender}${memorialClass}`;
 }
 
 function MemberAge({ member, locale }: { member: Member; locale: Locale }) {
@@ -334,7 +331,7 @@ function MemberLegend({
         {translate(locale, 'genderFemale')}
       </span>
       <span>
-        <i className="legend-border legend-border--married-in" />
+        <ArrowRight className="legend-arrow" aria-hidden="true" />
         {translate(locale, 'legendMarriedIn')}
       </span>
       <span>
@@ -580,6 +577,11 @@ function CoupleNode({
 }) {
   const spouse = getMember(member.spouseIds[0] ?? '', members);
   const [leftMember, rightMember] = orderCoupleMembers(member, spouse);
+  // An arrow points from the one who married in to the one born into the clan.
+  const leftMarried = leftMember?.clanRelation === 'marriage';
+  const rightMarried = rightMember?.clanRelation === 'marriage';
+  const UnionArrow =
+    leftMarried === rightMarried ? null : leftMarried ? ArrowRight : ArrowLeft;
   return (
     <div className="couple-node">
       <PersonPill member={leftMember} locale={locale} onSelect={onSelect} />
@@ -589,7 +591,11 @@ function CoupleNode({
             className="union-mark"
             aria-label={translate(locale, 'spouseAria')}
           >
-            &amp;
+            {UnionArrow ? (
+              <UnionArrow className="union-mark__arrow" aria-hidden="true" />
+            ) : (
+              '&'
+            )}
           </span>
           <PersonPill
             member={rightMember}

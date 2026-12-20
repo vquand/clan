@@ -465,15 +465,21 @@ test('member search, profile, tree, and calendar work without browser errors', a
   await expect(
     page.locator('.person-pill').filter({ hasText: 'Nguyễn Văn An' }),
   ).not.toHaveClass(/person-pill--(lineage|marriage)/);
-  // Married in: dotted border; born in: solid.
-  await expect(
-    page.locator('.person-pill').filter({ hasText: 'Trần Thị Mai' }),
-  ).toHaveClass(/person-pill--married-in/);
-  await expect(
-    page.locator('.person-pill').filter({ hasText: 'Nguyễn Văn An' }),
-  ).not.toHaveClass(/person-pill--married-in/);
+  // In a couple, an arrow points from the one who married in to the one born in.
+  const unionMark = (name: string) =>
+    page
+      .locator('.couple-node')
+      .filter({ hasText: name })
+      .locator('.union-mark')
+      .first();
+  await expect(unionMark('Trần Thị Mai').locator('svg')).toHaveClass(
+    /lucide-arrow-left/,
+  );
+  await expect(unionMark('Phạm Quốc Hòa').locator('svg')).toHaveClass(
+    /lucide-arrow-right/,
+  );
   await expect(page.locator('.member-legend').first()).toContainText(
-    'Dâu, rể',
+    'Dâu, rể chỉ về người trong họ',
   );
   await expect(
     page
