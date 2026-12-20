@@ -100,6 +100,15 @@ export function hasRootSession(request, env) {
   return verifySessionToken(token, config.sessionSecret) === config.username;
 }
 
+/** Clans with fewer than two members are not shown to readers yet; root edits them in the root space. */
+async function readableClans(database, clans) {
+  const rows = await database`
+    SELECT clan_id FROM members GROUP BY clan_id HAVING count(*) >= 2
+  `;
+  const ready = new Set(rows.map((row) => String(row.clan_id)));
+  return clans.filter((clan) => ready.has(clan.id));
+}
+
 /**
  * Who is asking, and which clans they may read. Root reads every clan.
  * An account reads the clans root assigned to it. The legacy shared guest
@@ -110,7 +119,9 @@ export async function resolveViewer(request, env, database) {
     return {
       role: 'root',
       name: null,
-      clans: database ? await listClans(database) : null,
+      clans: database
+        ? await readableClans(database, await listClans(database))
+        : null,
     };
   }
   const token = getCookie(
@@ -135,7 +146,10 @@ export async function resolveViewer(request, env, database) {
         role: 'account',
         accountId: String(account.id),
         name: account.name,
-        clans: await accountClans(database, String(account.id)),
+        clans: await readableClans(
+          database,
+          await accountClans(database, String(account.id)),
+        ),
       };
     }
   }
@@ -146,7 +160,11 @@ export async function resolveViewer(request, env, database) {
     verifySessionToken(token, guestConfig.sessionSecret) === 'guest'
   ) {
     if (!database) return { role: 'guest', name: null, clans: null };
-    return { role: 'guest', name: null, clans: await guestClans(database) };
+    return {
+      role: 'guest',
+      name: null,
+      clans: await readableClans(database, await guestClans(database)),
+    };
   }
   return null;
 }
