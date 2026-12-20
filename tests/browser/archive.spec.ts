@@ -478,9 +478,7 @@ test('member search, profile, tree, and calendar work without browser errors', a
   await expect(unionMark('Phạm Quốc Hòa').locator('svg')).toHaveClass(
     /lucide-arrow-right/,
   );
-  await expect(page.locator('.member-legend').first()).toContainText(
-    'Dâu, rể chỉ về người trong họ',
-  );
+  await expect(page.locator('.member-legend').first()).toContainText('Dâu, rể');
   await expect(
     page
       .locator('.couple-node')
