@@ -33,8 +33,6 @@ export function adminErrorMessage(error: unknown, locale: Locale) {
       return translate(locale, 'rootClanNameTaken');
     if (error.code === 'ACCOUNT_PASSWORD_TAKEN')
       return translate(locale, 'rootPasswordTaken');
-    if (error.code === 'ACCOUNT_PASSWORD_SHARED')
-      return translate(locale, 'rootPasswordShared');
     // Other request errors (a field check, a family-tree loop) keep the server's words.
     if (error.status < 500 && error.code) return error.message;
   }

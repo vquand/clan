@@ -101,7 +101,7 @@ curl -s -X PATCH "$BASE/api/agent/clans/$CLAN/members/<id>" -H "$AUTH" \
   -H 'content-type: application/json' -d '{"birthYear":1950}'
 ```
 
-Search before you create, so the clan does not get duplicate people. Link relatives by the IDs that search returns. Parents and spouses must be in the same clan.
+Search before you create, so the clan does not get duplicate people. Link relatives by the IDs that search returns. Parents and spouses must be in the clan, either created there or shared in.
 
 ### Member fields
 
@@ -149,7 +149,7 @@ The web app uses these endpoints with HttpOnly cookies. Agents should use the ag
 
 | Method | Path | Body | Notes |
 |---|---|---|---|
-| POST | `/api/guest/login` | `{ password }` | Accepts an account password or the shared `GUEST_PASSWORD`. Sets the reader cookie, valid for 30 days. Failed tries are rate-limited per IP. |
+| POST | `/api/guest/login` | `{ password }` | Accepts an account password. The old shared `GUEST_PASSWORD` signs in as the account Khách, which is created on first use. Sets the reader cookie, valid for 30 days. Failed tries are rate-limited per IP. |
 | POST | `/api/guest/logout` | | Signs out. |
 | GET | `/api/admin/session` | | `{ authenticated }` for the root session. |
 | POST | `/api/admin/login` | `{ username, password }` | Checks `ADMIN_USERNAME`/`ADMIN_PASSWORD`. Sets an 8-hour root cookie. Rate-limited. |

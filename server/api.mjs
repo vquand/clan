@@ -22,7 +22,8 @@ import {
   deleteApiKey,
   deleteClan,
   findAccountByPassword,
-  guestClans,
+  LEGACY_GUEST_ACCOUNT_ID,
+  legacyGuestAccount,
   hasRootSession,
   httpError,
   listAccounts,
@@ -1061,6 +1062,10 @@ async function handleGuestRequest(
       return true;
     }
     const body = await readJsonBody(request);
+    // The old shared password signs in as the Khách account made from it.
+    if (database && guestPasswordMatches(body.password, guestConfig)) {
+      await legacyGuestAccount(database, env);
+    }
     const account = await findAccountByPassword(database, body.password, env);
     let token = null;
     if (account) {
@@ -1069,7 +1074,7 @@ async function handleGuestRequest(
         getAdminConfig(env).sessionSecret,
         { ttlSeconds: GUEST_SESSION_TTL_SECONDS },
       );
-    } else if (guestPasswordMatches(body.password, guestConfig)) {
+    } else if (!database && guestPasswordMatches(body.password, guestConfig)) {
       token = createSessionToken('guest', guestConfig.sessionSecret, {
         ttlSeconds: GUEST_SESSION_TTL_SECONDS,
       });
@@ -1583,7 +1588,14 @@ async function resolveCalendarClan(env, database, token) {
       CALENDAR_TOKEN_SUBJECT
   ) {
     if (!database) return { id: null, name: null };
-    return (await guestClans(database))[0] ?? null;
+    // An old shared-password feed now follows the Khách account's first clan.
+    const rows = await database`
+      SELECT clan_id FROM account_clans
+      WHERE account_id = ${LEGACY_GUEST_ACCOUNT_ID}
+      ORDER BY clan_id
+    `;
+    const clans = await listClans(database);
+    return clans.find((clan) => clan.id === String(rows[0]?.clan_id)) ?? null;
   }
   return null;
 }

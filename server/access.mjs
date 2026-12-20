@@ -6,7 +6,6 @@ import {
   getAdminConfig,
   getCookie,
   getGuestConfig,
-  guestPasswordMatches,
   parseCookies,
   verifySessionToken,
 } from './admin-auth.mjs';
@@ -79,15 +78,55 @@ async function accountClans(database, accountId) {
   return rows.map(clanSummary);
 }
 
+/** The account that replaces the old shared GUEST_PASSWORD; see legacyGuestAccount. */
+export const LEGACY_GUEST_ACCOUNT_ID = '00000000-0000-4000-8000-000000000002';
+
 /**
- * The legacy shared guest password opens only the pre-multi-clan archive, the
- * clan migration 0002 created. Once root deletes it, that password opens none;
- * it never moves on to the next clan.
+ * The old shared GUEST_PASSWORD is now an ordinary account, "Khách", with that
+ * password and the original clan. It is made the first time someone signs in
+ * with that password or shows an old shared-password cookie, so nobody signs in
+ * again. Root then manages it like any account. Remove GUEST_PASSWORD once the
+ * old cookies (30 days at most) are gone; until then a deleted Khách comes back.
  */
-export async function guestClans(database) {
-  return (await listClans(database)).filter(
-    (clan) => clan.id === DEFAULT_CLAN_ID,
-  );
+export async function legacyGuestAccount(database, env) {
+  const guest = getGuestConfig(env);
+  const root = getAdminConfig(env);
+  if (!database || !guest || !root) return null;
+  const find = () =>
+    database`SELECT id, name, session_version FROM accounts WHERE id = ${LEGACY_GUEST_ACCOUNT_ID}`;
+  const [existing] = await find();
+  if (existing) return existing;
+  try {
+    await database.transaction([
+      database`
+        INSERT INTO accounts (id, name, password_lookup)
+        VALUES (
+          ${LEGACY_GUEST_ACCOUNT_ID}, 'Khách',
+          ${accountPasswordLookup(guest.password, root.sessionSecret)}
+        )
+      `,
+      database`
+        INSERT INTO account_clans (account_id, clan_id)
+        SELECT ${LEGACY_GUEST_ACCOUNT_ID}, id FROM clans WHERE id = ${DEFAULT_CLAN_ID}
+      `,
+    ]);
+  } catch (error) {
+    // Another account already has this password; that account is the one it opens.
+    if (!/UNIQUE/i.test(String(error?.message))) throw error;
+  }
+  return (await find())[0] ?? null;
+}
+
+async function accountViewer(database, account) {
+  return {
+    role: 'account',
+    accountId: String(account.id),
+    name: account.name,
+    clans: await readableClans(
+      database,
+      await accountClans(database, String(account.id)),
+    ),
+  };
 }
 
 export function hasRootSession(request, env) {
@@ -144,15 +183,7 @@ export async function resolveViewer(request, env, database) {
       const account = rows[0];
       if (!account || Number(account.session_version) !== subject.version)
         return null;
-      return {
-        role: 'account',
-        accountId: String(account.id),
-        name: account.name,
-        clans: await readableClans(
-          database,
-          await accountClans(database, String(account.id)),
-        ),
-      };
+      return accountViewer(database, account);
     }
   }
 
@@ -161,12 +192,13 @@ export async function resolveViewer(request, env, database) {
     guestConfig &&
     verifySessionToken(token, guestConfig.sessionSecret) === 'guest'
   ) {
+    // The no-database demo keeps the shared password; with a database it is the Khách account.
     if (!database) return { role: 'guest', name: null, clans: null };
-    return {
-      role: 'guest',
-      name: null,
-      clans: await readableClans(database, await guestClans(database)),
-    };
+    const account = await legacyGuestAccount(database, env);
+    // A new Khách password (session_version 2+) signs these old cookies out too.
+    return account && Number(account.session_version) === 1
+      ? accountViewer(database, account)
+      : null;
   }
   return null;
 }
@@ -219,7 +251,7 @@ function normalizeName(value, field, maxLength = 120) {
   return name;
 }
 
-function normalizePassword(value, env) {
+function normalizePassword(value) {
   if (
     typeof value !== 'string' ||
     value.trim().length < ACCOUNT_PASSWORD_MIN_LENGTH
@@ -232,14 +264,6 @@ function normalizePassword(value, env) {
   }
   if (value.length > 200) {
     throw httpError(422, 'VALIDATION_ERROR', 'Password is too long');
-  }
-  // Login checks accounts first, so this account would take over the shared password.
-  if (guestPasswordMatches(value, getGuestConfig(env))) {
-    throw httpError(
-      409,
-      'ACCOUNT_PASSWORD_SHARED',
-      'The shared family password cannot be an account password',
-    );
   }
   return value;
 }
@@ -405,7 +429,7 @@ function requireRootSecret(env) {
 export async function createAccount(database, body, env) {
   const secret = requireRootSecret(env);
   const name = normalizeName(body.name, 'Account name');
-  const password = normalizePassword(body.password, env);
+  const password = normalizePassword(body.password);
   const clanIds = await normalizeClanIds(database, body.clanIds ?? []);
   const id = randomUUID();
   try {
@@ -445,7 +469,7 @@ export async function updateAccount(database, id, body, env) {
     `,
   ];
   if (has('password') && body.password !== '' && body.password !== null) {
-    const password = normalizePassword(body.password, env);
+    const password = normalizePassword(body.password);
     // A new password signs the account out everywhere.
     queries.push(database`
       UPDATE accounts

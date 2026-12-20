@@ -4,6 +4,7 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import test from 'node:test';
 import worker from '../server/worker.mjs';
 import { createD1Database, createD1LoginLimiter } from '../server/d1.mjs';
+import { createSessionToken } from '../server/admin-auth.mjs';
 import {
   assertSameTable,
   buildD1Import,
@@ -575,22 +576,6 @@ void test('Root manages clans and password accounts, and each account reads only
     ).status,
     409,
   );
-  // The shared family password stays the guest's, never an account's.
-  for (const [method, path] of [
-    ['POST', '/api/admin/accounts'],
-    ['PATCH', `/api/admin/accounts/${account.id}`],
-  ])
-    assert.equal(
-      (
-        await request(
-          path,
-          method,
-          { name: 'Shared', password: 'family-password', clanIds: [] },
-          root,
-        )
-      ).status,
-      409,
-    );
   assert.equal(
     (
       await request(
@@ -693,7 +678,7 @@ void test('Root manages clans and password accounts, and each account reads only
     200,
   );
 
-  // The legacy shared password still reads only the original clan.
+  // The old shared password is now the Khách account, which opens the original clan.
   const guest = cookieOf(
     await request('/api/guest/login', 'POST', { password: 'family-password' }),
   );
@@ -701,6 +686,7 @@ void test('Root manages clans and password accounts, and each account reads only
     await request('/api/clan', 'GET', undefined, guest),
   );
   assert.equal(guestView.clan.id, defaultClan);
+  assert.deepEqual(guestView.viewer, { role: 'account', name: 'Khách' });
   assert.equal(
     (await request(`/api/clan?clan=${other.id}`, 'GET', undefined, guest))
       .status,
@@ -727,7 +713,7 @@ void test('Root manages clans and password accounts, and each account reads only
     (await request('/api/clan', 'GET', undefined, renewed)).status,
     403,
   );
-  // The shared password never moves on to the next clan.
+  // Khách never moves on to the next clan.
   assert.equal(
     (await request('/api/clan', 'GET', undefined, guest)).status,
     403,
@@ -1190,6 +1176,122 @@ void test('A member shared into another clan is one record: edits show in both, 
   dv = await view(doVan);
   assert.equal(Object.keys(dv).length, 6);
   assert.deepEqual(dv['Đỗ Hoài Giang'].parentIds, [nguyet.id, hau.id]);
+});
+
+void test('The old shared password becomes the Khách account, and old cookies keep working', async (t) => {
+  const { sqlite, binding } = database();
+  t.after(() => sqlite.close());
+  const env = {
+    DB: binding,
+    GUEST_PASSWORD: 'family-password',
+    ADMIN_USERNAME: 'admin',
+    ADMIN_PASSWORD: 'admin-password',
+    ADMIN_SESSION_SECRET: 'test-secret',
+    ASSETS: { fetch: async () => new Response('static shell') },
+  };
+  const request = (path: string, method = 'GET', body?: unknown, cookie = '') =>
+    worker.fetch(
+      new Request(`https://clan.example${path}`, {
+        method,
+        headers: {
+          'content-type': 'application/json',
+          'cf-connecting-ip': '192.0.2.60',
+          cookie,
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      }),
+      env,
+    );
+  const json = async (response: Response, status = 200) => {
+    assert.equal(response.status, status, await response.clone().text());
+    return response.json();
+  };
+  const root = (
+    await request('/api/admin/login', 'POST', {
+      username: 'admin',
+      password: 'admin-password',
+    })
+  ).headers
+    .get('set-cookie')!
+    .split(';')[0];
+  for (const name of ['Một', 'Hai'])
+    await json(
+      await request(
+        '/api/admin/members',
+        'POST',
+        {
+          fullName: name,
+          gender: 'male',
+          clanRelation: 'lineage',
+          parentIds: [],
+          spouseIds: [],
+        },
+        root,
+      ),
+      201,
+    );
+
+  // A cookie from before the change, signed with the shared password's secret.
+  const legacy = `clan_guest_session=${createSessionToken('guest', 'clan-guest:family-password', { ttlSeconds: 3600 })}`;
+  const view = await json(await request('/api/clan', 'GET', undefined, legacy));
+  assert.deepEqual(view.viewer, { role: 'account', name: 'Khách' });
+  assert.equal(view.clan.id, '00000000-0000-4000-8000-000000000001');
+  const accounts = await json(
+    await request('/api/admin/accounts', 'GET', undefined, root),
+  );
+  assert.deepEqual(accounts, [
+    {
+      id: '00000000-0000-4000-8000-000000000002',
+      name: 'Khách',
+      clanIds: ['00000000-0000-4000-8000-000000000001'],
+    },
+  ]);
+  // The same password signs in as Khách, and makes no second account.
+  const login = await request('/api/guest/login', 'POST', {
+    password: 'family-password',
+  });
+  assert.equal(login.status, 200);
+  const signedIn = login.headers.get('set-cookie')!.split(';')[0];
+  assert.deepEqual(
+    (await json(await request('/api/clan', 'GET', undefined, signedIn))).viewer,
+    { role: 'account', name: 'Khách' },
+  );
+  assert.equal(
+    (await json(await request('/api/admin/accounts', 'GET', undefined, root)))
+      .length,
+    1,
+  );
+
+  // Root manages Khách like any account: a new password retires the old one.
+  await json(
+    await request(
+      '/api/admin/accounts/00000000-0000-4000-8000-000000000002',
+      'PATCH',
+      { password: 'new-guest-password' },
+      root,
+    ),
+  );
+  assert.equal(
+    (
+      await request('/api/guest/login', 'POST', {
+        password: 'family-password',
+      })
+    ).status,
+    401,
+  );
+  for (const cookie of [signedIn, legacy])
+    assert.equal(
+      (await request('/api/clan', 'GET', undefined, cookie)).status,
+      401,
+    );
+  assert.equal(
+    (
+      await request('/api/guest/login', 'POST', {
+        password: 'new-guest-password',
+      })
+    ).status,
+    200,
+  );
 });
 
 void test('Each sign-in and sign-out ends the other session, so a browser is one identity', async (t) => {
