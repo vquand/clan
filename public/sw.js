@@ -36,7 +36,11 @@ self.addEventListener('activate', (event) => {
 
 async function refreshRequest(request, cacheKey = request) {
   const response = await fetch(request);
-  if (response.ok && response.type === 'basic') {
+  // Only an HTML page may replace the cached app page under '/'.
+  const isPage =
+    cacheKey !== '/' ||
+    (response.headers.get('content-type') || '').includes('text/html');
+  if (response.ok && response.type === 'basic' && isPage) {
     const cache = await caches.open(CACHE_NAME);
     await cache.put(cacheKey, response.clone());
   }
