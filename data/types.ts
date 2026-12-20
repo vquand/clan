@@ -17,6 +17,8 @@ export interface Member {
   familiarName?: string;
   gender: 'male' | 'female' | 'other';
   clanRelation: ClanRelation;
+  /** Set when this person is shared into the clan being shown from their home clan. */
+  homeClanId?: string;
   generation: number;
   branch?: string;
   birthYear?: number;

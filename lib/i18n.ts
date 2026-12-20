@@ -69,7 +69,7 @@ const vi = {
   rootAccountPassword: 'Mật khẩu',
   rootAccountNewPassword: 'Mật khẩu mới (để trống nếu giữ nguyên)',
   rootPasswordHint:
-    'Ít nhất 8 ký tự, không trùng với tài khoản khác hay mật khẩu gia đình. Đổi mật khẩu sẽ đăng xuất tài khoản trên mọi thiết bị.',
+    'Ít nhất 8 ký tự và không trùng với tài khoản khác. Đổi mật khẩu sẽ đăng xuất tài khoản trên mọi thiết bị.',
   rootAccountClans: 'Được xem các dòng họ',
   rootAccountNoClans: 'Chưa được xem dòng họ nào',
   rootDeleteAccountConfirm:
@@ -94,8 +94,6 @@ const vi = {
   requestFailed: 'Chưa thực hiện được. Vui lòng thử lại.',
   rootClanNameTaken: 'Đã có dòng họ trùng tên.',
   rootPasswordTaken: 'Mật khẩu này đã được tài khoản khác dùng.',
-  rootPasswordShared:
-    'Đây là mật khẩu gia đình dùng chung. Vui lòng chọn mật khẩu khác.',
   languageLabel: 'Ngôn ngữ',
   readingSizeLabel: 'Cỡ chữ',
   readingStandard: 'Cỡ chữ tiêu chuẩn',
@@ -283,7 +281,7 @@ const en: Record<MessageKey, string> = {
   rootAccountPassword: 'Password',
   rootAccountNewPassword: 'New password (leave blank to keep)',
   rootPasswordHint:
-    'At least 8 characters, different from every other account and from the family password. A new password signs the account out everywhere.',
+    'At least 8 characters and different from every other account. A new password signs the account out everywhere.',
   rootAccountClans: 'Can open these clans',
   rootAccountNoClans: 'No clans assigned',
   rootDeleteAccountConfirm:
@@ -308,8 +306,6 @@ const en: Record<MessageKey, string> = {
   requestFailed: 'The request failed. Please try again.',
   rootClanNameTaken: 'A clan with that name already exists.',
   rootPasswordTaken: 'Another account already uses that password.',
-  rootPasswordShared:
-    'That is the shared family password. Please choose another one.',
   languageLabel: 'Language',
   readingSizeLabel: 'Text size',
   readingStandard: 'Standard text',
@@ -494,7 +490,7 @@ const fr: Record<MessageKey, string> = {
   rootAccountPassword: 'Mot de passe',
   rootAccountNewPassword: 'Nouveau mot de passe (laisser vide pour conserver)',
   rootPasswordHint:
-    'Au moins 8 caractères, différent des autres comptes et du mot de passe familial. Un nouveau mot de passe déconnecte le compte partout.',
+    'Au moins 8 caractères et différent des autres comptes. Un nouveau mot de passe déconnecte le compte partout.',
   rootAccountClans: 'Clans accessibles',
   rootAccountNoClans: 'Aucun clan attribué',
   rootDeleteAccountConfirm:
@@ -519,8 +515,6 @@ const fr: Record<MessageKey, string> = {
   requestFailed: 'La demande a échoué. Veuillez réessayer.',
   rootClanNameTaken: 'Un clan porte déjà ce nom.',
   rootPasswordTaken: 'Un autre compte utilise déjà ce mot de passe.',
-  rootPasswordShared:
-    'C’est le mot de passe familial partagé. Veuillez en choisir un autre.',
   languageLabel: 'Langue',
   readingSizeLabel: 'Taille du texte',
   readingStandard: 'Texte standard',
