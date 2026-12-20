@@ -458,18 +458,6 @@ void test('Root manages clans and password accounts, and each account reads only
     ).status,
     422,
   );
-  const viewerClan = (
-    await json(await request('/api/clan', 'GET', undefined, root))
-  ).clans[0];
-  assert.equal(viewerClan.avatarImageUrl, avatar);
-  await json(
-    await request(
-      `/api/admin/clans/${defaultClan}`,
-      'PATCH',
-      { avatarImageUrl: null },
-      root,
-    ),
-  );
   assert.equal(
     (await request('/api/admin/clans', 'POST', { name: 'Lê' })).status,
     401,
@@ -501,6 +489,28 @@ void test('Root manages clans and password accounts, and each account reads only
     status: 'living',
   });
   assert.equal(tranHead.isClanHead, true);
+  // Readers see a clan only once it has two members; root still edits it.
+  const readable = async () =>
+    (await json(await request('/api/clan', 'GET', undefined, root))).clans.map(
+      (clan: { id: string }) => clan.id,
+    );
+  assert.deepEqual(await readable(), []);
+  const doSecond = await addMember(defaultClan, 'Đỗ Second');
+  assert.deepEqual(await readable(), [defaultClan]);
+  const tranSecond = await addMember(other.id, 'Trần Second');
+  assert.deepEqual(await readable(), [defaultClan, other.id]);
+  const viewerClan = (
+    await json(await request('/api/clan', 'GET', undefined, root))
+  ).clans[0];
+  assert.equal(viewerClan.avatarImageUrl, avatar);
+  await json(
+    await request(
+      `/api/admin/clans/${defaultClan}`,
+      'PATCH',
+      { avatarImageUrl: null },
+      root,
+    ),
+  );
   // Relationships cannot cross clans.
   assert.equal(
     (
@@ -603,8 +613,8 @@ void test('Root manages clans and password accounts, and each account reads only
   );
   assert.equal(cousinView.clan.id, other.id);
   assert.deepEqual(
-    cousinView.members.map((member: { id: string }) => member.id),
-    [tranHead.id],
+    new Set(cousinView.members.map((member: { id: string }) => member.id)),
+    new Set([tranHead.id, tranSecond.id]),
   );
   assert.deepEqual(cousinView.viewer, { role: 'account', name: 'Cousin' });
   assert.equal(
@@ -641,8 +651,8 @@ void test('Root manages clans and password accounts, and each account reads only
   );
   assert.equal(both.clans.length, 2);
   assert.deepEqual(
-    both.members.map((member: { id: string }) => member.id),
-    [doHead.id],
+    new Set(both.members.map((member: { id: string }) => member.id)),
+    new Set([doHead.id, doSecond.id]),
   );
 
   // Removing access stops the calendar feed too.
