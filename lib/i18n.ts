@@ -86,7 +86,7 @@ const vi = {
   readingExtraLarge: 'Cỡ chữ rất lớn',
   themeDark: 'Tối',
   themeLight: 'Sáng',
-  brandKicker: 'Gia phả gia đình',
+  brandKicker: 'Gia phả',
   brandTitle: 'Gia phả và ngày họp mặt',
   clanTitle: 'Họ {name}',
   adminLink: 'Đăng nhập root',

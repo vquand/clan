@@ -1490,8 +1490,8 @@ test('language switching works and the reading size persists locally', async ({
   await expect(page.locator('html')).toHaveAttribute('data-app-ready', 'true');
   await expect(page.locator('html')).toHaveAttribute('lang', 'vi');
 
-  const language = page.getByLabel('Ngôn ngữ:');
-  const readingSize = page.getByLabel('Cỡ chữ:');
+  const language = page.getByLabel('Ngôn ngữ');
+  const readingSize = page.getByLabel('Cỡ chữ');
   await expect(language).toHaveCount(1);
   await expect(language.locator('option')).toHaveCount(3);
   await expect(readingSize.locator('option')).toHaveCount(3);
@@ -1503,8 +1503,8 @@ test('language switching works and the reading size persists locally', async ({
   expect(Math.abs((languageBox?.y ?? 0) - (sizeBox?.y ?? 99))).toBeLessThan(4);
 
   await language.selectOption('en');
-  await expect(page.getByLabel('Language:')).toHaveValue('en');
-  await page.getByLabel('Text size:').selectOption('extra-large');
+  await expect(page.getByLabel('Language')).toHaveValue('en');
+  await page.getByLabel('Text size').selectOption('extra-large');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.getByRole('tab', { name: 'Family tree' })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute(
@@ -1521,7 +1521,7 @@ test('language switching works and the reading size persists locally', async ({
     fullPage: true,
   });
 
-  await page.getByLabel('Language:').selectOption('fr');
+  await page.getByLabel('Language').selectOption('fr');
   await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
   await expect(page.getByRole('tab', { name: 'Calendrier' })).toBeVisible();
 

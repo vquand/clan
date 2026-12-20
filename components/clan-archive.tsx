@@ -378,7 +378,7 @@ function PreferencePicker({
 }) {
   return (
     <label className="preference-picker">
-      <span className="preference-picker__label">{label}:</span>
+      <span className="sr-only">{label}</span>
       <span className="preference-picker__control">
         <span className="preference-picker__face" aria-hidden="true">
           {face}
