@@ -47,13 +47,28 @@ async function refreshRequest(request, cacheKey = request) {
   return response;
 }
 
+// On a weak signal, show the saved page after this long; the network reply still updates it.
+const NETWORK_TIMEOUT_MS = 1500;
+
 // Every page path (`/`, `/root/...`, `/clan/<id>`) is the same app page: keep one copy under `/`.
-// Network first: a cached page names asset files an old deploy had, so it is only the offline fallback.
-async function networkFirst(request) {
+// Network first: a cached page names asset files an old deploy had, so it is only the fallback
+// when the network fails or takes longer than NETWORK_TIMEOUT_MS.
+async function networkFirst(request, event) {
+  const network = refreshRequest(request, '/');
+  const cached = await caches.match('/');
+  if (!cached) return network.catch(() => Response.error());
+
+  event.waitUntil(network.catch(() => undefined));
+  let timer;
+  const timeout = new Promise((resolve) => {
+    timer = setTimeout(resolve, NETWORK_TIMEOUT_MS);
+  });
   try {
-    return await refreshRequest(request, '/');
+    return (await Promise.race([network, timeout])) || cached;
   } catch {
-    return (await caches.match('/')) || Response.error();
+    return cached;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -77,7 +92,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (request.mode === 'navigate') {
-    event.respondWith(networkFirst(request));
+    event.respondWith(networkFirst(request, event));
     return;
   }
 

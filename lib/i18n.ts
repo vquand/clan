@@ -75,6 +75,8 @@ const vi = {
   requestFailed: 'Chưa thực hiện được. Vui lòng thử lại.',
   rootClanNameTaken: 'Đã có dòng họ trùng tên.',
   rootPasswordTaken: 'Mật khẩu này đã được tài khoản khác dùng.',
+  rootPasswordShared:
+    'Đây là mật khẩu gia đình dùng chung. Vui lòng chọn mật khẩu khác.',
   languageLabel: 'Ngôn ngữ',
   readingSizeLabel: 'Cỡ chữ',
   readingStandard: 'Cỡ chữ tiêu chuẩn',
@@ -268,6 +270,8 @@ const en: Record<MessageKey, string> = {
   requestFailed: 'The request failed. Please try again.',
   rootClanNameTaken: 'A clan with that name already exists.',
   rootPasswordTaken: 'Another account already uses that password.',
+  rootPasswordShared:
+    'That is the shared family password. Please choose another one.',
   languageLabel: 'Language',
   readingSizeLabel: 'Text size',
   readingStandard: 'Standard text',
@@ -458,6 +462,8 @@ const fr: Record<MessageKey, string> = {
   requestFailed: 'La demande a échoué. Veuillez réessayer.',
   rootClanNameTaken: 'Un clan porte déjà ce nom.',
   rootPasswordTaken: 'Un autre compte utilise déjà ce mot de passe.',
+  rootPasswordShared:
+    'C’est le mot de passe familial partagé. Veuillez en choisir un autre.',
   languageLabel: 'Langue',
   readingSizeLabel: 'Taille du texte',
   readingStandard: 'Texte standard',

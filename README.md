@@ -42,7 +42,7 @@ The archive holds several clans. The admin account (`ADMIN_USERNAME` / `ADMIN_PA
 
 - **Clans.** Root creates, renames and deletes clans. Deleting a clan removes its members, events and locations and cannot be undone. Name a clan by its family name (for example `Đỗ Văn`); the title then reads "Họ Đỗ Văn". Migration `0002_multi_clan.sql` moves all existing records into one clan named `Default clan`, which keeps showing `CLAN_DISPLAY_NAME` until root renames it.
 - **Member CRUD is root-only.** Root edits a clan in its editor (**Chỉnh sửa** on the clan's row); the archive itself is read-only for everyone. The clan picker in an archive's header switches clans. Relationships (parents, spouses, event members) cannot cross clans, and each clan has its own clan head and location names.
-- **Accounts.** Root creates accounts that sign in with a password only, on the normal family-password screen, and chooses which clans each account can open. An account sees only those clans and can switch between them in the header. Passwords need at least eight characters and must differ between accounts, because the password alone identifies the account. A new password or a deleted account signs that account out everywhere; removing a clan from an account takes effect on its next request and also stops that account's calendar feed for the clan.
+- **Accounts.** Root creates accounts that sign in with a password only, on the normal family-password screen, and chooses which clans each account can open. An account sees only those clans and can switch between them in the header. Passwords need at least eight characters and must differ between accounts and from `GUEST_PASSWORD`, because the password alone identifies the account. A new password or a deleted account signs that account out everywhere; removing a clan from an account takes effect on its next request and also stops that account's calendar feed for the clan.
 - Account passwords are stored as an HMAC keyed by `ADMIN_SESSION_SECRET` (or `ADMIN_PASSWORD` when no separate secret is set). Changing that secret invalidates every account password, so root must set new ones.
 - `GUEST_PASSWORD` keeps working as a legacy shared password that opens only the original archive, the `Default clan` that migration `0002` creates. If root deletes that clan, the shared password opens no clan; it never moves on to another one. Remove the secret once every family member has an account.
 
@@ -148,10 +148,11 @@ then choose **Install app** or **Add to Home screen** from the browser menu.
 
 The installed app caches its static shell and branded icons for faster reopen.
 Page loads try the network first, so a new deployment shows at once; the saved
-page is the fallback when there is no connection. Only an HTML page replaces
+page is the fallback when there is no connection or the network takes longer
+than 1.5 seconds. Only an HTML page replaces
 the saved page. The first visit still needs the network. Offline, the app shows
-the last clan opened and the clan list from the last sign-in; signing out
-removes that offline copy from the device. Clan API requests, guest/admin
+the last clan opened and the clan list from the last sign-in; signing out, or
+losing access to the archive, removes that offline copy from the device. Clan API requests, guest/admin
 sessions, and all data mutations remain network-only and are never cached by
 the service worker.
 

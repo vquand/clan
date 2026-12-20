@@ -6,6 +6,7 @@ import {
   getAdminConfig,
   getCookie,
   getGuestConfig,
+  guestPasswordMatches,
   parseCookies,
   verifySessionToken,
 } from './admin-auth.mjs';
@@ -198,7 +199,7 @@ function normalizeName(value, field, maxLength = 120) {
   return name;
 }
 
-function normalizePassword(value) {
+function normalizePassword(value, env) {
   if (
     typeof value !== 'string' ||
     value.trim().length < ACCOUNT_PASSWORD_MIN_LENGTH
@@ -211,6 +212,14 @@ function normalizePassword(value) {
   }
   if (value.length > 200) {
     throw httpError(422, 'VALIDATION_ERROR', 'Password is too long');
+  }
+  // Login checks accounts first, so this account would take over the shared password.
+  if (guestPasswordMatches(value, getGuestConfig(env))) {
+    throw httpError(
+      409,
+      'ACCOUNT_PASSWORD_SHARED',
+      'The shared family password cannot be an account password',
+    );
   }
   return value;
 }
@@ -372,7 +381,7 @@ function requireRootSecret(env) {
 export async function createAccount(database, body, env) {
   const secret = requireRootSecret(env);
   const name = normalizeName(body.name, 'Account name');
-  const password = normalizePassword(body.password);
+  const password = normalizePassword(body.password, env);
   const clanIds = await normalizeClanIds(database, body.clanIds ?? []);
   const id = randomUUID();
   try {
@@ -412,7 +421,7 @@ export async function updateAccount(database, id, body, env) {
     `,
   ];
   if (has('password') && body.password !== '' && body.password !== null) {
-    const password = normalizePassword(body.password);
+    const password = normalizePassword(body.password, env);
     // A new password signs the account out everywhere.
     queries.push(database`
       UPDATE accounts

@@ -565,6 +565,22 @@ void test('Root manages clans and password accounts, and each account reads only
     ).status,
     409,
   );
+  // The shared family password stays the guest's, never an account's.
+  for (const [method, path] of [
+    ['POST', '/api/admin/accounts'],
+    ['PATCH', `/api/admin/accounts/${account.id}`],
+  ])
+    assert.equal(
+      (
+        await request(
+          path,
+          method,
+          { name: 'Shared', password: 'family-password', clanIds: [] },
+          root,
+        )
+      ).status,
+      409,
+    );
   assert.equal(
     (
       await request(

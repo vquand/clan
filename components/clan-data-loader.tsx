@@ -210,12 +210,13 @@ export function ClanDataLoader({
       })
       .then((data) => {
         if (!data) return;
-        // Several clans: list them. One (the API sent its records already): open it.
-        if (!clanId && (data.clans?.length ?? 0) > 1) {
-          // Keep the last opened clan's records offline; refresh only the list and viewer.
+        // Several clans, or none yet for root: list them. One (the API sent its records already): open it.
+        if (!clanId && data.clans && data.clans.length !== 1) {
+          // Keep the last opened clan's records offline while the viewer may still open it.
           const cached = readCachedClanData();
+          const keep = data.clans.some((clan) => clan.id === cached?.clan?.id);
           writeCachedClanData(
-            cached
+            cached && keep
               ? { ...cached, clans: data.clans, viewer: data.viewer }
               : data,
           );
@@ -237,11 +238,14 @@ export function ClanDataLoader({
       .catch((error: unknown) => {
         if (error instanceof DOMException && error.name === 'AbortError')
           return;
+        // Signed out or access removed: the offline copy goes too.
         if (error instanceof ClanApiError && error.status === 401) {
+          clearCachedClanData();
           setState({ status: 'locked' });
           return;
         }
         if (error instanceof ClanApiError && error.status === 403) {
+          clearCachedClanData();
           // A clan this viewer can no longer open: back to the list of allowed clans.
           if (clanId) {
             window.history.replaceState(null, '', '/');

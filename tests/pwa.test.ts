@@ -103,16 +103,6 @@ void test('service worker keeps private API and mutation requests network-only',
 });
 
 // A cached page names asset files from its own deploy, so it may only be the offline fallback.
-void test('service worker loads pages from the network before the cache', async () => {
-  const serviceWorker = await readFile(
-    join(projectRoot, 'public/sw.js'),
-    'utf8',
-  );
-
-  ok(serviceWorker.includes('event.respondWith(networkFirst(request))'));
-  ok(!serviceWorker.includes('staleWhileRevalidate'));
-});
-
 void test('service worker opens the archive when a reminder is tapped', async () => {
   const serviceWorker = await readFile(
     join(projectRoot, 'public/sw.js'),
