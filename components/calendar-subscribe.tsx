@@ -3,9 +3,14 @@
 import { CalendarPlus, Check, Link2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
-import { buttonVariants, Button } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { type Locale, translate } from '@/lib/i18n';
-import { cn } from '@/lib/utils';
 
 type FeedState =
   | { status: 'loading' }
@@ -73,28 +78,36 @@ export function CalendarSubscribe({
     }
   }
 
+  const ready = feed.status === 'ready';
   return (
-    <div className="calendar-subscribe">
-      <p>{translate(locale, 'calendarSubscribeHint')}</p>
-      <div className="calendar-subscribe__actions">
-        {feed.status === 'ready' ? (
-          <a
-            className={cn(buttonVariants({ variant: 'default' }))}
-            href={feed.webcalUrl}
-          >
-            <CalendarPlus aria-hidden="true" />
-            {translate(locale, 'calendarSubscribe')}
-          </a>
-        ) : (
-          <Button type="button" disabled>
-            <CalendarPlus aria-hidden="true" />
-            {translate(locale, 'calendarSubscribe')}
-          </Button>
-        )}
-        <Button
-          type="button"
-          variant="outline"
-          disabled={feed.status !== 'ready'}
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            aria-label={translate(locale, 'calendarSubscribeMenu')}
+          />
+        }
+      >
+        <CalendarPlus aria-hidden="true" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem
+          disabled={!ready}
+          render={(props) => (
+            <a {...props} href={ready ? feed.webcalUrl : undefined}>
+              {props.children}
+            </a>
+          )}
+        >
+          <CalendarPlus aria-hidden="true" />
+          {translate(locale, 'calendarSubscribe')}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          disabled={!ready}
+          closeOnClick={false}
           onClick={() => void copyLink()}
         >
           {copied ? <Check aria-hidden="true" /> : <Link2 aria-hidden="true" />}
@@ -102,13 +115,13 @@ export function CalendarSubscribe({
             locale,
             copied ? 'calendarSubscribeCopied' : 'calendarSubscribeCopy',
           )}
-        </Button>
-      </div>
-      {feed.status === 'error' && (
-        <output className="calendar-subscribe__error">
-          {translate(locale, 'calendarSubscribeError')}
-        </output>
-      )}
-    </div>
+        </DropdownMenuItem>
+        {feed.status === 'error' && (
+          <output className="calendar-subscribe__error">
+            {translate(locale, 'calendarSubscribeError')}
+          </output>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

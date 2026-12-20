@@ -196,10 +196,14 @@ export function createRootClan(name: string) {
   });
 }
 
-export function renameRootClan(id: string, name: string) {
+/** `avatarImageUrl: null` removes the clan's picture. */
+export function updateRootClan(
+  id: string,
+  input: { name?: string; avatarImageUrl?: string | null },
+) {
   return request<RootClan>(`/api/admin/clans/${id}`, {
     method: 'PATCH',
-    body: JSON.stringify({ name }),
+    body: JSON.stringify(input),
   });
 }
 

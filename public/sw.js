@@ -1,4 +1,4 @@
-const CACHE_NAME = 'clan-archive-shell-v2';
+const CACHE_NAME = 'clan-archive-shell-v3';
 const APP_SHELL = [
   '/',
   '/manifest.webmanifest',
@@ -34,25 +34,23 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-async function refreshRequest(request) {
+async function refreshRequest(request, cacheKey = request) {
   const response = await fetch(request);
   if (response.ok && response.type === 'basic') {
     const cache = await caches.open(CACHE_NAME);
-    await cache.put(request, response.clone());
+    await cache.put(cacheKey, response.clone());
   }
   return response;
 }
 
-async function staleWhileRevalidate(request, event) {
-  const cached = (await caches.match(request)) || (await caches.match('/'));
-  const refresh = refreshRequest(request).catch(() => undefined);
-
-  if (cached) {
-    event.waitUntil(refresh);
-    return cached;
+// Every page path (`/`, `/root/...`, `/clan/<id>`) is the same app page: keep one copy under `/`.
+// Network first: a cached page names asset files an old deploy had, so it is only the offline fallback.
+async function networkFirst(request) {
+  try {
+    return await refreshRequest(request, '/');
+  } catch {
+    return (await caches.match('/')) || Response.error();
   }
-
-  return (await refresh) || caches.match('/');
 }
 
 async function cacheFirst(request) {
@@ -75,7 +73,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (request.mode === 'navigate') {
-    event.respondWith(staleWhileRevalidate(request, event));
+    event.respondWith(networkFirst(request));
     return;
   }
 

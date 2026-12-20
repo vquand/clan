@@ -9,6 +9,8 @@ import {
 export interface ClanSummary {
   id: string;
   name: string;
+  /** The clan's own picture; absent means the default emblem. */
+  avatarImageUrl?: string;
 }
 
 export interface ClanViewer {

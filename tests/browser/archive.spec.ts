@@ -47,15 +47,18 @@ test('offers a webcal subscription link for the iOS Calendar app', async ({
   await serveSampleData(page);
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-app-ready', 'true');
-  const subscribe = page.getByRole('link', { name: 'Thêm vào Lịch iPhone' });
+  await page.getByRole('button', { name: 'Lịch trên điện thoại' }).click();
+  const subscribe = page.getByRole('menuitem', {
+    name: 'Thêm vào Lịch iPhone',
+  });
   await expect(subscribe).toBeVisible();
   const href = await subscribe.getAttribute('href');
   expect(href).toMatch(
     /^webcal:\/\/[^/]+\/api\/calendar\/test-token\.ics\?lang=vi/,
   );
   await expect(
-    page.getByRole('button', { name: 'Sao chép liên kết lịch' }),
-  ).toBeEnabled();
+    page.getByRole('menuitem', { name: 'Sao chép liên kết lịch' }),
+  ).not.toHaveAttribute('data-disabled');
 });
 
 test('moves the tab bar to the bottom on iPhone', async ({ browser }) => {
@@ -68,10 +71,31 @@ test('moves the tab bar to the bottom on iPhone', async ({ browser }) => {
   await serveSampleData(page);
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-app-ready', 'true');
-  await expect(page.locator('html')).toHaveAttribute('data-platform', 'iphone');
+  await expect(page.locator('html')).toHaveAttribute('data-platform', 'ios');
   const nav = await page.locator('.main-nav').boundingBox();
   expect(nav).not.toBeNull();
   expect(Math.round((nav?.y ?? 0) + (nav?.height ?? 0))).toBe(852);
+  await context.close();
+});
+
+test('moves the tab bar to the bottom on iPad, which reports a Mac user agent', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({
+    viewport: { width: 820, height: 1180 },
+    hasTouch: true,
+    userAgent:
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15',
+  });
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'maxTouchPoints', { get: () => 5 });
+  });
+  await serveSampleData(page);
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveAttribute('data-platform', 'ios');
+  const nav = await page.locator('.main-nav').boundingBox();
+  expect(Math.round((nav?.y ?? 0) + (nav?.height ?? 0))).toBe(1180);
   await context.close();
 });
 
@@ -282,7 +306,7 @@ test('root signs in from the shared access screen and lands in the root space', 
 
   await openArchiveFromRootSpace(page);
   await expect(page.getByRole('heading', { name: 'Họ Đỗ Văn' })).toBeVisible();
-  await expect(page.getByRole('tab', { name: 'Địa điểm' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Địa điểm' })).toHaveCount(0);
 });
 
 test('toggles and remembers dark mode', async ({ page }) => {
@@ -620,7 +644,7 @@ test('renders each calendar event as an accessible dot marker', async ({
   const marker = page.locator('.day-event').first();
   await expect(marker).toHaveAttribute('aria-label', new RegExp(longTitle));
   await expect(marker.locator('.day-event__title')).toHaveCount(0);
-  await expect(marker.locator('.day-event__dot')).toBeVisible();
+  await expect(marker.locator('svg')).toBeVisible();
 });
 
 test('filters the event list when a calendar day is selected', async ({
@@ -719,7 +743,7 @@ test('uses a compact mobile week and scrolls event dots to the day list', async 
     page.getByRole('button', { name: 'Mở rộng lịch' }),
   ).toBeVisible();
   await expect(page.locator('.day-event')).toHaveCount(1);
-  await expect(page.locator('.day-event__dot')).toBeVisible();
+  await expect(page.locator('.day-event svg').first()).toBeVisible();
 
   await page.locator('.day-event').click();
   await expect(page.locator('.event-list')).toContainText(eventTitle);
@@ -838,6 +862,14 @@ test('scrolls a long event list without stretching empty calendar weeks', async 
       return {
         calendarHeight: grid.getBoundingClientRect().height,
         crowdedDayHeight: crowdedDay.getBoundingClientRect().height,
+        // Every flag must be drawn inside its day cell, not clipped.
+        crowdedFlagsInside: [
+          ...crowdedDay.querySelectorAll('.day-event'),
+        ].every(
+          (flag) =>
+            flag.getBoundingClientRect().bottom <=
+            crowdedDay.getBoundingClientRect().bottom + 0.5,
+        ),
         eventListClientHeight: eventList.clientHeight,
         eventListMaxHeight: Number.parseFloat(
           getComputedStyle(eventList).maxHeight,
@@ -855,25 +887,27 @@ test('scrolls a long event list without stretching empty calendar weeks', async 
   expect(dimensions.eventListScrollHeight).toBeGreaterThan(
     dimensions.eventListClientHeight,
   );
-  expect(dimensions.crowdedDayHeight).toBeGreaterThan(
+  expect(dimensions.crowdedFlagsInside).toBe(true);
+  expect(dimensions.crowdedDayHeight).toBeGreaterThanOrEqual(
     dimensions.quietDayHeight,
   );
   expect(dimensions.quietDayHeight).toBeLessThan(220);
 });
 
-test('opens the configured clan record while data is loading', async ({
+test('says it is opening the clan list while data is loading', async ({
   page,
 }, testInfo) => {
   await page.route('**/api/clan', async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    // Long enough for the dev build to hydrate and name the view.
+    await new Promise((resolve) => setTimeout(resolve, 2500));
     await route.fulfill({ json: { members, events: clanEvents } });
   });
 
   await page.goto('/');
   const loadingState = page.locator('.data-load-state');
   await expect(loadingState).toBeVisible();
-  await expect(loadingState.locator('h1')).toHaveText('Họ Đỗ Văn');
-  await expect(loadingState.locator('p')).toHaveText('Đang mở gia phả');
+  await expect(loadingState.locator('h1')).toHaveText('Gia phả dòng họ');
+  await expect(loadingState.locator('p')).toHaveText('Đang mở danh sách');
   await page.screenshot({
     path: testInfo.outputPath('loading.png'),
     fullPage: true,
@@ -914,12 +948,21 @@ test('admin access stays minimal at the bottom of the archive', async ({
   });
 });
 
-test('root sign-in from the archive footer opens the root space, and the archive keeps event tools', async ({
+test('root sign-in from the archive footer opens the root space, and the archive stays read-only', async ({
   page,
 }) => {
   let authenticated = false;
   await serveSampleData(page);
   await serveRootSpace(page);
+  await page.route('**/api/clan*', async (route) => {
+    await route.fulfill({
+      json: {
+        members,
+        events: clanEvents,
+        viewer: authenticated ? { role: 'root', name: null } : undefined,
+      },
+    });
+  });
   await page.route('**/api/admin/session', async (route) => {
     await route.fulfill({ json: { authenticated } });
   });
@@ -954,19 +997,20 @@ test('root sign-in from the archive footer opens the root space, and the archive
   await page.getByRole('button', { name: 'Quản trị' }).click();
 
   await openArchiveFromRootSpace(page);
-  await expect(page.getByRole('tab', { name: 'Địa điểm' })).toBeVisible();
-  await expect(
-    page.getByText('Đang ở chế độ quản trị', { exact: true }),
-  ).toBeVisible();
-  await page.getByRole('tab', { name: 'Địa điểm' }).click();
-  await expect(page.getByRole('heading', { name: 'Địa điểm' })).toBeVisible();
-  await expect(page.locator('.location-card')).toContainText('Nhà thờ họ');
-
-  await page.getByRole('button', { name: 'Đăng xuất' }).click();
+  await expect(page).toHaveURL(/\/clan\//);
   await expect(page.getByRole('tab', { name: 'Địa điểm' })).toHaveCount(0);
+  await expect(page.getByText('Đang ở chế độ quản trị')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Thêm sự kiện' })).toHaveCount(
+    0,
+  );
+  await page.getByRole('button', { name: 'Về không gian root' }).click();
+  await expect(page).toHaveURL(/\/root$/);
+  await expect(
+    page.getByRole('heading', { name: 'Không gian root' }),
+  ).toBeVisible();
 });
 
-test('root edits members in the root space table and manages events and locations in the archive', async ({
+test('root edits members, events and locations in the clan editor', async ({
   page,
 }) => {
   await serveRootSpace(page);
@@ -1022,7 +1066,7 @@ test('root edits members in the root space table and manages events and location
       json: data.members.find((member) => member.id === id),
     });
   });
-  await page.route('**/api/admin/events', async (route) => {
+  await page.route('**/api/admin/events*', async (route) => {
     const body = route.request().postDataJSON() as Record<string, unknown>;
     createdCalendar = typeof body.calendar === 'string' ? body.calendar : '';
     const event = {
@@ -1032,7 +1076,7 @@ test('root edits members in the root space table and manages events and location
     data = { ...data, events: [...data.events, event] };
     await route.fulfill({ status: 201, json: event });
   });
-  await page.route('**/api/admin/locations', async (route) => {
+  await page.route('**/api/admin/locations*', async (route) => {
     const body = route.request().postDataJSON() as Record<string, unknown>;
     const location = {
       ...body,
@@ -1042,15 +1086,18 @@ test('root edits members in the root space table and manages events and location
     await route.fulfill({ status: 201, json: location });
   });
 
-  await page.goto('/');
-  await expect(
-    page.getByRole('heading', { name: 'Không gian root' }),
-  ).toBeVisible();
+  await page.goto('/root');
   await page
-    .getByRole('navigation')
-    .getByRole('button', { name: 'Thành viên' })
+    .getByRole('row', { name: /Đỗ Văn/ })
+    .getByRole('button', { name: 'Chỉnh sửa' })
     .click();
-  const chiRow = page.getByRole('row', { name: /^Nguyễn Thị Chi/ });
+  await expect(page).toHaveURL(/\/root\/clan\/clan-1\/edit$/);
+  // Rows by the bold name cell: names also appear in parent/spouse cells.
+  const memberRow = (name: string) =>
+    page.getByRole('row').filter({
+      has: page.getByText(name, { exact: true }).locator('xpath=self::strong'),
+    });
+  const chiRow = memberRow('Nguyễn Thị Chi');
   await expect(chiRow).toBeVisible();
   await chiRow.getByRole('button', { name: 'Sửa thành viên' }).click();
   await expect(page.locator('.admin-dialog #member-full-name')).toBeVisible();
@@ -1123,41 +1170,10 @@ test('root edits members in the root space table and manages events and location
   await page.locator('#member-full-name').fill('Nguyễn Thị Chi (đã sửa)');
   await page.getByRole('button', { name: 'Save member' }).click();
   await expect(page.locator('.admin-dialog')).toHaveCount(0);
-  await expect(
-    page.getByRole('row', { name: /^Nguyễn Thị Chi \(đã sửa\)/ }),
-  ).toBeVisible();
+  await expect(memberRow('Nguyễn Thị Chi (đã sửa)')).toBeVisible();
 
-  // The archive keeps sibling ordering, events and locations for root, but not member CRUD.
-  await page
-    .getByRole('navigation')
-    .getByRole('button', { name: 'Dòng họ' })
-    .click();
-  await page.getByRole('button', { name: 'Xem gia phả' }).click();
-  await page.getByRole('tab', { name: 'Thành viên' }).click();
-  await expect(
-    page.getByRole('button', { name: 'Thêm thành viên' }),
-  ).toHaveCount(0);
-  await page.getByLabel('Xem anh chị em của').selectOption('chi');
-  await expect(page.locator('.member-card-admin')).toHaveCount(3);
-  await expect(page.locator('#member-order-chi')).toHaveValue('1');
-  await page.locator('#member-order-chi').fill('2');
-  await page.locator('#member-order-chi').press('Enter');
-  await expect(page.locator('#member-order-chi')).toHaveValue('2');
-  await page
-    .locator('.member-card-admin')
-    .filter({ hasText: 'Nguyễn Thị Chi' })
-    .locator('.member-card')
-    .click();
-  const chiDetail = page.getByRole('dialog').filter({
-    hasText: 'Nguyễn Thị Chi',
-  });
-  await expect(chiDetail).toBeVisible();
-  await expect(
-    chiDetail.getByRole('button', { name: 'Sửa thành viên' }),
-  ).toHaveCount(0);
-  await page.getByRole('button', { name: 'Close' }).click();
-
-  await page.getByRole('tab', { name: 'Lịch họ' }).click();
+  const sections = page.getByRole('navigation', { name: 'Mục chỉnh sửa' });
+  await sections.getByRole('button', { name: 'Sự kiện' }).click();
   await page.getByRole('button', { name: 'Thêm sự kiện' }).click();
   const solarCalendar = page.getByRole('radio', { name: 'Solar calendar' });
   const lunarCalendar = page.getByRole('radio', { name: 'Lunar calendar' });
@@ -1182,20 +1198,20 @@ test('root edits members in the root space table and manages events and location
   await page.getByRole('button', { name: 'Add event' }).click();
   await expect.poll(() => createdCalendar).toBe('lunar');
   await expect(page.getByRole('dialog')).toBeHidden();
-  const showAllDates = page.getByRole('button', { name: 'Xem tất cả ngày' });
-  if (await showAllDates.isVisible()) await showAllDates.click();
-  await expect(page.locator('.event-list')).toContainText('Ngày họp mặt mới');
+  await expect(
+    page.getByRole('row', { name: /Ngày họp mặt mới/ }),
+  ).toBeVisible();
 
-  await page.getByRole('tab', { name: 'Địa điểm' }).click();
+  await sections.getByRole('button', { name: 'Địa điểm' }).click();
   await page.getByRole('button', { name: 'Thêm địa điểm' }).click();
   await page.getByLabel('Name *').fill('Sân nhà mới');
   await page.getByLabel('Address').fill('456 Đường Gia đình');
   await page.getByRole('button', { name: 'Add location' }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
-  await expect(page.locator('.location-card')).toContainText('Sân nhà mới');
+  await expect(page.getByRole('row', { name: /Sân nhà mới/ })).toBeVisible();
 });
 
-test('admin can drag sibling order in the main tree and save it', async ({
+test('root drags sibling order in the clan editor and saves it', async ({
   page,
 }) => {
   const soloParent = {
@@ -1243,10 +1259,10 @@ test('admin can drag sibling order in the main tree and save it', async ({
   await page.route('**/api/admin/session', async (route) => {
     await route.fulfill({ json: { authenticated: true } });
   });
-  await page.route('**/api/admin/data', async (route) => {
+  await page.route('**/api/admin/data*', async (route) => {
     await route.fulfill({ json: data });
   });
-  await page.route('**/api/admin/siblings/reorder', async (route) => {
+  await page.route('**/api/admin/siblings/reorder*', async (route) => {
     const body = route.request().postDataJSON() as { memberIds: string[] };
     lastOrder = body.memberIds;
     data = {
@@ -1261,21 +1277,23 @@ test('admin can drag sibling order in the main tree and save it', async ({
     });
   });
 
-  await page.goto('/');
-  await openArchiveFromRootSpace(page);
-  await page.getByRole('tab', { name: 'Gia phả' }).click();
+  await page.goto('/root/clan/clan-1/edit');
+  await page
+    .getByRole('navigation', { name: 'Mục chỉnh sửa' })
+    .getByRole('button', { name: 'Thứ tự anh chị em' })
+    .click();
   await expect(
     page
       .locator('.admin-sibling-order-title')
-      .filter({ hasText: 'Children of Nguyễn Văn An and Trần Thị Mai' }),
+      .filter({ hasText: 'Con của Nguyễn Văn An & Trần Thị Mai' }),
   ).toBeVisible();
   await expect(
     page
       .locator('.admin-sibling-order-title')
-      .filter({ hasText: 'Children of Solo Parent' }),
+      .filter({ hasText: 'Con của Solo Parent' }),
   ).toBeVisible();
   const editor = page
-    .locator('.admin-tree-sibling-groups .admin-sibling-order')
+    .locator('.root-sibling-groups .admin-sibling-order')
     .first();
   await expect(editor).toBeVisible();
   const namesBefore = await editor
@@ -1551,9 +1569,10 @@ test('uses API records without rendering the bundled sample first', async ({
     /unknown-style-2\.png/,
   );
   await expect(page.getByText('Nguyễn Văn An')).toHaveCount(0);
-  await expect(
-    page.getByText('Thông tin lấy từ gia phả gia đình.'),
-  ).toBeVisible();
+  // Reminders belong to the calendar tab only.
+  await expect(page.getByText('Nhắc lịch gia đình')).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Lịch họ' }).click();
+  await expect(page.getByText('Nhắc lịch gia đình')).toBeVisible();
 });
 
 test('calculates age for API members without an explicit life status', async ({
@@ -1627,7 +1646,7 @@ test('shows a retryable error instead of mock members when the API fails', async
 
   await page.goto('/');
   await expect(
-    page.getByRole('alert').getByText('Chưa tải được gia phả'),
+    page.getByRole('alert').getByText('Chưa tải được danh sách'),
   ).toBeVisible();
   await expect(page.locator('.member-card')).toHaveCount(0);
 
@@ -1652,7 +1671,7 @@ test('does not display cached private data after an API error', async ({
   await page.reload();
 
   await expect(
-    page.getByRole('alert').getByText('Chưa tải được gia phả'),
+    page.getByRole('alert').getByText('Chưa tải được danh sách'),
   ).toBeVisible();
   await expect(page.locator('.member-card')).toHaveCount(0);
 });
@@ -1669,4 +1688,41 @@ test('uses cached data when the network is unavailable', async ({ page }) => {
   await page.reload();
   await page.getByRole('tab', { name: 'Thành viên' }).click();
   await expect(page.locator('.member-card').first()).toBeVisible();
+});
+
+test('the browser tab shows the open clan name and picture', async ({
+  page,
+}) => {
+  const picture = 'data:image/png;base64,iVBORw0KGgo=';
+  const clans = [
+    { id: 'clan-a', name: 'Đỗ Văn' },
+    { id: 'clan-b', name: 'Nguyễn Hữu', avatarImageUrl: picture },
+  ];
+  await page.route('**/api/admin/session', async (route) => {
+    await route.fulfill({ json: { authenticated: false } });
+  });
+  await page.route('**/api/clan*', async (route) => {
+    const id = new URL(route.request().url()).searchParams.get('clan');
+    const clan = clans.find((item) => item.id === id) ?? clans[0];
+    await route.fulfill({
+      json: { members, events: clanEvents, clan, clans },
+    });
+  });
+
+  await page.goto('/clan/clan-b');
+  await expect(page).toHaveTitle('Họ Nguyễn Hữu');
+  await expect(page.locator('link[rel="icon"]').first()).toHaveAttribute(
+    'href',
+    picture,
+  );
+
+  await page.goto('/');
+  await expect(page).toHaveTitle('Gia phả dòng họ');
+
+  await page.goto('/clan/clan-a');
+  await expect(page).toHaveTitle('Họ Đỗ Văn');
+  await expect(page.locator('link[rel="icon"]').first()).toHaveAttribute(
+    'href',
+    /\/icons\/icon-192\.png$/,
+  );
 });

@@ -94,7 +94,7 @@ function normalizedIds(value, field) {
   return [...new Set(value.map((item) => item.trim()).filter(Boolean))];
 }
 
-function imageUrl(value) {
+export function imageUrl(value) {
   if (value === undefined || value === null || value === '') return null;
   if (typeof value !== 'string') throw new Error('avatarImageUrl must be text');
   const result = value.trim();

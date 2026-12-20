@@ -93,18 +93,11 @@
 }
 
 .dark .archive-shell {
-  background:
-    radial-gradient(
-      circle at 10% 0%,
-      oklch(0.34 0.08 28 / 0.28),
-      transparent 28rem
-    ),
-    linear-gradient(
-      90deg,
-      transparent 0 49.9%,
-      oklch(0.75 0.12 82 / 0.08) 50%,
-      transparent 50.1%
-    );
+  background: radial-gradient(
+    circle at 10% 0%,
+    oklch(0.34 0.08 28 / 0.28),
+    transparent 28rem
+  );
 }
 
 .dark .main-nav {
@@ -146,25 +139,17 @@
   border-color: transparent;
 }
 
+
+.dark .day-event--death-anniversary {
+  color: oklch(0.72 0.12 78);
+}
+
 .dark .day-event--clan-ceremony {
-  background: transparent;
+  color: oklch(0.73 0.13 88);
 }
 
 .dark .day-event--gathering {
-  background: transparent;
-}
-
-.dark .day-event__dot {
-  background: oklch(0.72 0.12 78);
-  border-color: oklch(0.86 0.1 82);
-}
-
-.dark .day-event--clan-ceremony .day-event__dot {
-  background: oklch(0.73 0.13 88);
-}
-
-.dark .day-event--gathering .day-event__dot {
-  background: oklch(0.64 0.12 151);
+  color: oklch(0.64 0.12 151);
 }
 
 .dark .member-sheet__header {
@@ -229,18 +214,11 @@
 .archive-shell {
   min-height: 100vh;
   min-height: 100dvh;
-  background:
-    radial-gradient(
-      circle at 10% 0%,
-      oklch(0.93 0.055 75 / 0.8),
-      transparent 28rem
-    ),
-    linear-gradient(
-      90deg,
-      transparent 0 49.9%,
-      oklch(0.76 0.04 72 / 0.12) 50%,
-      transparent 50.1%
-    );
+  background: radial-gradient(
+    circle at 10% 0%,
+    oklch(0.93 0.055 75 / 0.8),
+    transparent 28rem
+  );
 }
 
 .data-load-shell {
@@ -379,7 +357,6 @@
   width: min(100% - 1.25rem, 1180px);
   margin: 0 auto;
   padding: 1rem 0 1.15rem;
-  border-bottom: 1px solid var(--border);
 }
 
 .brand-mark {
@@ -580,19 +557,8 @@
   gap: 1rem;
   margin-bottom: 1.25rem;
   padding-top: 1.25rem;
-  border-top: 1px solid var(--border);
 }
-.member-sibling-filter {
-  display: grid;
-  width: 100%;
-  gap: 0.3rem;
-}
-.member-sibling-filter label,
-.member-card-admin__order label {
-  color: var(--muted-foreground);
-  font-size: 0.7rem;
-  font-weight: 700;
-}
+
 .search-box {
   position: relative;
   display: block;
@@ -780,43 +746,7 @@
   color: var(--muted-foreground);
   font-size: 0.82rem;
 }
-.member-card-admin {
-  display: grid;
-  min-width: 0;
-  gap: 0.45rem;
-}
-.event-card-admin__actions,
-.location-card__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem;
-}
-.event-card-admin__actions,
-.location-card__actions {
-  min-inline-size: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.member-card-admin__order {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  min-height: 2.3rem;
-}
-.member-card-admin__order input {
-  box-sizing: border-box;
-  width: 4.5rem;
-  height: 2.5rem;
-  min-height: 2.5rem;
-  background: var(--card);
-  text-align: center;
-}
-.member-card-admin__order small {
-  color: var(--destructive);
-  font-size: 0.68rem;
-}
+
 .member-sheet__actions {
   display: flex;
   flex-wrap: wrap;
@@ -1063,7 +993,6 @@
   grid-template-columns: 1fr;
   gap: 1rem;
   padding-top: 1.25rem;
-  border-top: 1px solid var(--border);
 }
 .calendar-legend {
   display: flex;
@@ -1101,10 +1030,16 @@
   overflow: hidden;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   min-width: 0;
-  background: var(--border);
-  gap: 1px;
+  background: var(--card);
   border: 1px solid var(--border);
   border-radius: 1rem;
+}
+/* No grid lines: neighbouring days alternate a faint tint instead (7 columns make it a checkerboard). */
+.calendar-day:nth-child(even) {
+  background-image: linear-gradient(
+    color-mix(in oklch, var(--foreground) 4.5%, transparent),
+    color-mix(in oklch, var(--foreground) 4.5%, transparent)
+  );
 }
 .weekday {
   padding: 0.75rem 0.35rem;
@@ -1116,9 +1051,12 @@
 }
 .calendar-day {
   position: relative;
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
+  --day-pad: 0.35rem;
   min-height: 92px;
-  padding: 0.35rem;
+  padding: var(--day-pad);
   background: var(--card);
   font-size: 0.85rem;
 }
@@ -1218,7 +1156,37 @@
 }
 .calendar-day--selected {
   background: color-mix(in oklch, var(--primary) 8%, var(--card));
-  box-shadow: inset 0 0 0 2px var(--primary);
+}
+/* Marching dotted border on the selected day. */
+.calendar-day--selected::after {
+  --ants: linear-gradient(90deg, var(--primary) 50%, transparent 0);
+  --ants-v: linear-gradient(0deg, var(--primary) 50%, transparent 0);
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  content: '';
+  pointer-events: none;
+  border-radius: inherit;
+  background:
+    var(--ants) repeat-x top left / 10px 2px,
+    var(--ants) repeat-x bottom left / 10px 2px,
+    var(--ants-v) repeat-y top left / 2px 10px,
+    var(--ants-v) repeat-y top right / 2px 10px;
+  animation: calendar-ants 0.8s linear infinite;
+}
+@keyframes calendar-ants {
+  to {
+    background-position:
+      10px 0,
+      -10px 100%,
+      0 -10px,
+      100% 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .calendar-day--selected::after {
+    animation: none;
+  }
 }
 .calendar-day--muted {
   color: oklch(0.68 0.03 68);
@@ -1228,13 +1196,37 @@
   outline: 2px solid var(--primary);
   outline-offset: -2px;
 }
+/* The moving border replaces the solid one while today is selected. */
+.calendar-day--today.calendar-day--selected {
+  outline: 0;
+}
+/* Keep the moon clear of the flag row. */
+.calendar-day:has(.day-events) .moon-phase-banner {
+  bottom: 1.8rem;
+}
+/* Plant flags on the cell's bottom edge, ~3px off the border (the icon's pole adds ~1px). */
+.calendar-day:has(.day-events) {
+  padding-bottom: 2px;
+}
+/* Event flags sit in a row at the bottom of the day cell; many events make the cell taller. */
+.day-events {
+  position: relative;
+  z-index: 1;
+  /* Flags start ~5px from the cell's left edge, not the cell padding. */
+  margin: auto 0 0 calc(5px - var(--day-pad));
+  padding-top: 0.25rem;
+  align-items: flex-end;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 0.1rem;
+}
 .day-event {
   display: grid;
   width: 1.5rem;
   height: 1.5rem;
   min-height: 1.5rem;
   place-items: center;
-  margin: 0.25rem auto 0;
   padding: 0.25rem;
   color: var(--primary);
   background: transparent;
@@ -1248,13 +1240,15 @@
   outline: 2px solid var(--primary);
   outline-offset: 1px;
 }
-.day-event__dot {
+.day-event {
+  place-items: end start;
+  padding-bottom: 0;
+  padding-left: 0;
+}
+.day-event svg {
   display: block;
-  width: 0.62rem;
-  height: 0.62rem;
-  background: var(--primary);
-  border: 1px solid color-mix(in oklch, var(--primary) 72%, var(--foreground));
-  border-radius: 50%;
+  width: 0.9rem;
+  height: 0.9rem;
 }
 .event-icon {
   display: block;
@@ -1267,12 +1261,6 @@
 }
 .day-event--gathering {
   color: oklch(0.52 0.11 151);
-}
-.day-event--clan-ceremony .day-event__dot {
-  background: oklch(0.57 0.12 88);
-}
-.day-event--gathering .day-event__dot {
-  background: oklch(0.52 0.11 151);
 }
 .event-list {
   position: relative;
@@ -1337,16 +1325,6 @@
   cursor: pointer;
   font: inherit;
 }
-.event-card-admin {
-  display: grid;
-  gap: 0.45rem;
-  padding-top: 0.85rem;
-  border-top: 1px solid var(--border);
-}
-.event-card-admin .event-card {
-  padding-top: 0;
-  border-top: 0;
-}
 .event-card__meta {
   display: flex;
   align-items: center;
@@ -1356,9 +1334,7 @@
 .event-card__meta .event-icon {
   color: var(--primary);
 }
-.event-card-admin__actions {
-  justify-content: flex-end;
-}
+
 .event-card:hover,
 .event-card:focus-visible {
   background: color-mix(in oklch, var(--muted) 65%, transparent);
@@ -1458,6 +1434,10 @@
   padding-bottom: 0.85rem;
   border-bottom: 1px solid var(--border);
 }
+/* The selected-day block already draws the line above the first event. */
+.event-list__selected-dates + .event-card {
+  border-top: 0;
+}
 .event-list__selected-date {
   display: grid;
   grid-template-columns: auto auto minmax(0, 1fr);
@@ -1476,77 +1456,7 @@
   font-family: Georgia, serif;
   font-size: 1.1rem;
 }
-.locations-heading > div:last-child {
-  display: grid;
-  gap: 0.8rem;
-  justify-items: start;
-}
-.locations-heading > div:last-child > p {
-  margin: 0;
-  color: var(--muted-foreground);
-  line-height: 1.7;
-}
-.locations-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 0.75rem;
-}
-.location-card {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 0.8rem;
-  padding: 1rem;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 0.8rem;
-}
-.location-card__icon {
-  display: grid;
-  width: 2.4rem;
-  height: 2.4rem;
-  place-items: center;
-  color: var(--primary);
-  background: var(--muted);
-  border-radius: 0.6rem;
-}
-.location-card__icon svg {
-  width: 1.1rem;
-}
-.location-card__body {
-  min-width: 0;
-}
-.location-card__body h3 {
-  margin: 0;
-  font-family: Georgia, serif;
-  font-size: 1.05rem;
-}
-.location-card__body p {
-  margin: 0.25rem 0 0;
-  color: var(--muted-foreground);
-  font-size: 0.82rem;
-}
-.location-card__body a {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  margin-top: 0.5rem;
-  color: var(--primary);
-  font-size: 0.76rem;
-  font-weight: 700;
-  text-decoration: none;
-}
-.location-card__body a:hover {
-  text-decoration: underline;
-}
-.location-card__body a svg {
-  width: 0.8rem;
-}
-.location-card__actions {
-  grid-column: 1 / -1;
-  justify-content: flex-end;
-  padding-top: 0.65rem;
-  border-top: 1px solid var(--border);
-}
+
 .event-dialog {
   width: min(94vw, 900px) !important;
   max-width: 900px !important;
@@ -1749,30 +1659,10 @@
   color: var(--muted-foreground);
 }
 
-.calendar-subscribe {
-  display: grid;
-  gap: 0.75rem;
-  margin: 0 0 2rem;
-  padding: 1rem;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 1rem;
-}
-.calendar-subscribe p {
-  margin: 0;
-  color: var(--muted-foreground);
-  font-size: 0.9rem;
-}
-.calendar-subscribe__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-.calendar-subscribe__actions > * {
-  min-height: 2.75rem;
-}
 .calendar-subscribe__error {
   display: block;
+  max-width: 16rem;
+  margin: 0.25rem 0.375rem;
   color: var(--muted-foreground);
   font-size: 0.8rem;
 }
@@ -1787,7 +1677,6 @@
   margin: 0 auto;
   padding: 1.5rem 0 2rem;
   color: var(--muted-foreground);
-  border-top: 1px solid var(--border);
   font-size: 0.78rem;
 }
 .site-footer span {
@@ -1816,8 +1705,6 @@
   justify-content: space-between;
   gap: 0.75rem;
   padding: 0.75rem 0;
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
 }
 .notification-settings__copy {
   display: flex;
@@ -2313,38 +2200,6 @@
 .admin-sibling-order-save svg {
   width: 0.9rem;
 }
-.admin-tree-tools {
-  display: grid;
-  gap: 1rem;
-  margin-bottom: 1.25rem;
-  padding: 1rem;
-  background: color-mix(in oklch, var(--muted) 72%, transparent);
-  border: 1px solid var(--border);
-  border-radius: 0.9rem;
-}
-.admin-tree-tools-heading {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 0.65rem;
-}
-.admin-tree-tools-heading h3 {
-  margin: 0;
-  font-family: Georgia, serif;
-  font-size: 1.2rem;
-  font-weight: 600;
-}
-.admin-tree-tools-heading > p {
-  margin: 0;
-  color: var(--muted-foreground);
-  font-size: 0.8rem;
-}
-.admin-tree-sibling-groups {
-  display: grid;
-  gap: 0.75rem;
-}
-.admin-tree-sibling-groups .admin-sibling-order {
-  background: var(--card);
-}
 .admin-image-preview {
   width: 4.5rem;
   height: 5.5rem;
@@ -2516,11 +2371,11 @@ body {
   }
 }
 
-/* iPhone: bottom tab bar, like native iOS apps (data-platform set by an inline script in app/layout.tsx) */
-html[data-platform='iphone'] .site-footer {
+/* iPhone and iPad: bottom tab bar, like native iOS apps (data-platform set by an inline script in app/layout.tsx) */
+html[data-platform='ios'] .site-footer {
   padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
 }
-html[data-platform='iphone'] .main-nav {
+html[data-platform='ios'] .main-nav {
   position: fixed;
   z-index: 40;
   top: auto;
@@ -2542,7 +2397,7 @@ html[data-platform='iphone'] .main-nav {
   backdrop-filter: blur(16px) saturate(1.6);
   -webkit-backdrop-filter: blur(16px) saturate(1.6);
 }
-html[data-platform='iphone'] .main-nav [data-slot='tabs-trigger'] {
+html[data-platform='ios'] .main-nav [data-slot='tabs-trigger'] {
   min-height: 3rem;
   flex: 1 1 0;
   flex-direction: column;
@@ -2552,16 +2407,16 @@ html[data-platform='iphone'] .main-nav [data-slot='tabs-trigger'] {
   font-weight: 600;
   line-height: 1.1;
 }
-html[data-platform='iphone'] .main-nav [data-slot='tabs-trigger'] svg {
+html[data-platform='ios'] .main-nav [data-slot='tabs-trigger'] svg {
   width: 1.4rem;
   height: 1.4rem;
 }
-html[data-platform='iphone'] .main-nav [data-active] {
+html[data-platform='ios'] .main-nav [data-active] {
   color: var(--primary);
   background: color-mix(in oklch, var(--primary) 10%, transparent);
   box-shadow: none;
 }
-html.dark[data-platform='iphone'] .main-nav [data-active] {
+html.dark[data-platform='ios'] .main-nav [data-active] {
   color: var(--accent);
   background: color-mix(in oklch, var(--accent) 14%, transparent);
 }
@@ -2611,8 +2466,9 @@ html.dark[data-platform='iphone'] .main-nav [data-active] {
     grid-template-columns: repeat(7, minmax(0, 1fr));
   }
   .calendar-day {
+    --day-pad: 0.6rem;
     min-height: 116px;
-    padding: 0.6rem;
+    padding: var(--day-pad);
   }
   .calendar-day__select {
     align-items: flex-start;
@@ -2626,14 +2482,11 @@ html.dark[data-platform='iphone'] .main-nav [data-active] {
     width: 1.5rem;
     min-width: 1.5rem;
     height: 1.5rem;
-    padding: 0.25rem;
+    padding: 0.25rem 0.25rem 0 0;
   }
   .event-list {
     overflow-y: auto;
     max-height: var(--calendar-height, calc(100dvh - 12rem));
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .locations-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .event-list > div:first-child,
@@ -2667,9 +2520,6 @@ html.dark[data-platform='iphone'] .main-nav [data-active] {
   }
   .search-box {
     width: min(100%, 390px);
-  }
-  .member-sibling-filter {
-    width: min(17rem, 32vw);
   }
   .member-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2818,7 +2668,8 @@ html.dark[data-platform='iphone'] .main-nav [data-active] {
   display: grid;
   align-content: start;
   gap: 1.25rem;
-  width: min(100% - 1.25rem, 1180px);
+  /* Root works on desktop (FullHD/2K); use the width for dense tables. */
+  width: min(100% - 3rem, 1760px);
   margin: 0 auto;
   padding: 1.5rem 0 3rem;
 }
@@ -2885,6 +2736,10 @@ html.dark[data-platform='iphone'] .main-nav [data-active] {
   margin: 0;
   font-size: 1.25rem;
 }
+.root-clan-search {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
 .root-panel__filters {
   display: flex;
   align-items: flex-end;
@@ -2939,4 +2794,81 @@ html.dark[data-platform='iphone'] .main-nav [data-active] {
   border-radius: 999px;
   font-size: 0.78rem;
   font-weight: 650;
+}
+
+.clan-list__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.clan-list__link {
+  display: block;
+  height: 100%;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 0.75rem;
+}
+.clan-list__link [data-slot='card'] {
+  height: 100%;
+  transition: box-shadow 0.15s;
+}
+.clan-list__link:hover [data-slot='card'],
+.clan-list__link:focus-visible [data-slot='card'] {
+  box-shadow: 0 0 0 2px var(--primary);
+}
+.clan-list__open {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0 var(--card-spacing);
+  color: var(--primary);
+  font-weight: 600;
+}
+.clan-list__open svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.root-clan-editor__sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.root-sibling-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr));
+  gap: 1rem;
+}
+
+.root-grid__name--clan {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.root-clan-avatar,
+.clan-list__avatar {
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 999px;
+  object-fit: cover;
+  border: 1px solid var(--border);
+}
+.clan-list__head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.clan-list__avatar {
+  width: 3rem;
+  height: 3rem;
+}
+
+.root-grid__member {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
 }

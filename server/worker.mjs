@@ -4,6 +4,14 @@ import { createD1Database, createD1LoginLimiter } from './d1.mjs';
 const worker = {
   async fetch(request, env) {
     const url = new URL(request.url);
+    // Client-routed views share the one static page.
+    if (
+      /^\/(root(\/[^/]*|\/clan\/[^/]+\/edit)?|clan\/[^/]+)\/?$/.test(
+        url.pathname,
+      )
+    ) {
+      return env.ASSETS.fetch(new Request(new URL('/', url), request));
+    }
     if (!url.pathname.startsWith('/api/') && url.pathname !== '/health') {
       return env.ASSETS.fetch(request);
     }

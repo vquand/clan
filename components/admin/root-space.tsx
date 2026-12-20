@@ -1,26 +1,26 @@
 'use client';
 
+import Image from 'next/image';
 import {
   BookOpen,
+  ImageUp,
   KeyRound,
   Landmark,
   LogOut,
   Pencil,
   Plus,
-  ShieldCheck,
   Trash2,
   UsersRound,
 } from 'lucide-react';
 import type { SubmitEvent } from 'react';
 import { useEffect, useState } from 'react';
 
-import { AdminMemberForm } from '@/components/admin/admin-member-form';
+import { RootClanEditor } from '@/components/admin/root-clan-editor';
 import { ThemeToggle } from '@/components/theme-toggle';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
@@ -33,29 +33,27 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import type { Member } from '@/data/types';
 import {
   AdminApiError,
-  createMember,
   createRootAccount,
   createRootClan,
-  deleteMember,
   deleteRootAccount,
   deleteRootClan,
-  fetchAdminData,
   listRootAccounts,
   listRootClans,
-  renameRootClan,
-  reorderSiblings,
-  updateMember,
+  updateRootClan,
   updateRootAccount,
 } from '@/lib/admin-api';
-import type {
-  AdminMemberInput,
-  RootAccount,
-  RootClan,
-} from '@/lib/admin-contract';
-import { DEFAULT_CLAN_PLACEHOLDER_NAME } from '@/lib/clan-contract';
+import type { RootAccount, RootClan } from '@/lib/admin-contract';
+import {
+  clanPath,
+  rootPath,
+  type RootTab,
+  type RootView,
+} from '@/lib/clan-api';
+import { useDocumentHead } from '@/hooks/use-document-head';
+import { compressAvatarImage } from '@/lib/avatar-image';
+import { fuzzyMatch } from '@/lib/utils';
 import {
   DEFAULT_LOCALE,
   LANGUAGE_NAMES,
@@ -221,59 +219,43 @@ function AccountForm({
   );
 }
 
-type RootTab = 'clans' | 'members' | 'accounts';
-
-function genderLabel(member: Member, locale: Locale) {
-  return translate(
-    locale,
-    member.gender === 'male'
-      ? 'genderMale'
-      : member.gender === 'female'
-        ? 'genderFemale'
-        : 'genderOther',
-  );
-}
-
-function statusLabel(member: Member, locale: Locale) {
-  if (member.status === 'living') return translate(locale, 'living');
-  if (member.status === 'deceased') return translate(locale, 'deceased');
-  return '—';
-}
-
 /**
- * Root-only workspace: clans, members and accounts as tables. Root lands here
- * after signing in and opens any clan's archive from it.
+ * Root-only desktop workspace: clans and accounts as tables, and one clan's
+ * editor at `/root/clan/<id>/edit`. The public archive stays read-only.
  */
 export function RootSpace({
-  initialClanId,
-  onOpenArchive,
+  view,
+  onNavigate,
   onSignOut,
 }: {
-  initialClanId?: string | null;
-  onOpenArchive: (clanId: string) => void;
+  view: RootView;
+  /** Pushes a new path and loads its view. */
+  onNavigate: (path: string) => void;
   onSignOut: () => Promise<void>;
 }) {
   const [locale, setLocale] = useState<Locale>(DEFAULT_LOCALE);
-  const [tab, setTab] = useState<RootTab>('clans');
+  const [tab, setTabState] = useState<RootTab | 'clan'>(view.tab);
+  const editClanId = view.tab === 'clan' ? view.clanId : null;
+  function setTab(value: RootTab) {
+    if (editClanId) {
+      onNavigate(rootPath({ tab: value }));
+      return;
+    }
+    setTabState(value);
+    window.history.replaceState(null, '', rootPath({ tab: value }));
+  }
   const [clans, setClans] = useState<RootClan[]>([]);
   const [accounts, setAccounts] = useState<RootAccount[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
-  const [newClanName, setNewClanName] = useState('');
+  const [newClanName, setNewClanName] = useState<string | null>(null);
+  const [clanQuery, setClanQuery] = useState('');
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(
     null,
   );
   const [accountDialog, setAccountDialog] = useState<{
     account: RootAccount | null;
-  } | null>(null);
-  const [memberClanId, setMemberClanId] = useState<string | null>(
-    initialClanId ?? null,
-  );
-  const [members, setMembers] = useState<Member[]>([]);
-  const [memberQuery, setMemberQuery] = useState('');
-  const [memberDialog, setMemberDialog] = useState<{
-    member: Member | null;
   } | null>(null);
 
   useEffect(() => {
@@ -300,35 +282,13 @@ export function RootSpace({
     };
   }, []);
 
-  // The members table always shows one existing clan.
-  const selectedClanId = clans.some((clan) => clan.id === memberClanId)
-    ? memberClanId
-    : (clans[0]?.id ?? null);
-
-  useEffect(() => {
-    if (!selectedClanId) return;
-    let active = true;
-    fetchAdminData(selectedClanId)
-      .then((data) => {
-        if (active) setMembers(data.members);
-      })
-      .catch((caught: unknown) => {
-        if (active) setError(errorMessage(caught));
-      });
-    return () => {
-      active = false;
-    };
-  }, [selectedClanId]);
-
   async function refresh() {
-    const [nextClans, nextAccounts, data] = await Promise.all([
+    const [nextClans, nextAccounts] = await Promise.all([
       listRootClans(),
       listRootAccounts(),
-      selectedClanId ? fetchAdminData(selectedClanId) : null,
     ]);
     setClans(nextClans);
     setAccounts(nextAccounts);
-    setMembers(data?.members ?? []);
   }
 
   async function run(action: () => Promise<unknown>) {
@@ -348,14 +308,15 @@ export function RootSpace({
 
   async function addClan(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (await run(() => createRootClan(newClanName))) setNewClanName('');
+    if (newClanName === null) return;
+    if (await run(() => createRootClan(newClanName))) setNewClanName(null);
   }
 
   async function saveRename(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!renaming) return;
     const { id, name } = renaming;
-    if (await run(() => renameRootClan(id, name))) setRenaming(null);
+    if (await run(() => updateRootClan(id, { name }))) setRenaming(null);
   }
 
   function removeClan(clan: RootClan) {
@@ -378,56 +339,12 @@ export function RootSpace({
     void run(() => deleteRootAccount(account.id));
   }
 
-  function removeMember(member: Member) {
-    if (
-      !window.confirm(
-        translate(locale, 'rootDeleteMemberConfirm', { name: member.fullName }),
-      )
-    )
-      return;
-    void run(() => deleteMember(member.id, selectedClanId));
-  }
-
-  async function saveMember(
-    input: AdminMemberInput,
-    siblingOrderIds?: string[],
-  ) {
-    const editing = memberDialog?.member;
-    const saved = await run(async () => {
-      if (editing) await updateMember(editing.id, input, selectedClanId);
-      else await createMember(input, selectedClanId);
-      if (siblingOrderIds?.length)
-        await reorderSiblings(siblingOrderIds, selectedClanId);
-    });
-    if (saved) setMemberDialog(null);
-  }
-
   const clanName = (id: string) =>
     clans.find((clan) => clan.id === id)?.name ?? id;
-  const memberName = (id: string) =>
-    members.find((member) => member.id === id)?.fullName ?? '—';
-  const query = memberQuery.trim().toLocaleLowerCase();
-  const visibleMembers = members
-    .filter(
-      (member) =>
-        !query ||
-        member.fullName.toLocaleLowerCase().includes(query) ||
-        member.familiarName?.toLocaleLowerCase().includes(query),
-    )
-    .sort(
-      (left, right) =>
-        left.generation - right.generation ||
-        (left.birthYear ?? 9999) - (right.birthYear ?? 9999) ||
-        left.fullName.localeCompare(right.fullName),
-    );
+  const visibleClans = clans.filter((clan) => fuzzyMatch(clan.name, clanQuery));
 
   const tabs: { value: RootTab; label: string; icon: typeof UsersRound }[] = [
     { value: 'clans', label: translate(locale, 'rootClans'), icon: Landmark },
-    {
-      value: 'members',
-      label: translate(locale, 'rootMembers'),
-      icon: UsersRound,
-    },
     {
       value: 'accounts',
       label: translate(locale, 'rootAccounts'),
@@ -435,15 +352,13 @@ export function RootSpace({
     },
   ];
 
+  useDocumentHead(translate(locale, 'rootSpaceTitle'));
+
   return (
     <main className="archive-shell root-space">
       <header className="root-space__header">
         <div>
-          <p className="eyebrow">
-            <ShieldCheck aria-hidden="true" /> Root
-          </p>
           <h1>{translate(locale, 'rootSpaceTitle')}</h1>
-          <p>{translate(locale, 'rootSpaceIntro')}</p>
         </div>
         <div className="root-space__tools">
           <label className="root-space__locale">
@@ -463,6 +378,14 @@ export function RootSpace({
             </select>
           </label>
           <ThemeToggle locale={locale} />
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => onNavigate('/')}
+          >
+            <BookOpen aria-hidden="true" />
+            {translate(locale, 'rootOpenArchives')}
+          </Button>
           <Button
             type="button"
             variant="outline"
@@ -502,24 +425,28 @@ export function RootSpace({
         <section className="root-panel" aria-labelledby="root-clans-heading">
           <div className="root-panel__bar">
             <h2 id="root-clans-heading">{translate(locale, 'rootClans')}</h2>
-            <form className="root-inline-form" onSubmit={addClan}>
-              <label className="sr-only" htmlFor="root-new-clan">
-                {translate(locale, 'rootClanName')}
-              </label>
-              <Input
-                id="root-new-clan"
-                required
-                maxLength={120}
-                placeholder={translate(locale, 'rootClanName')}
-                value={newClanName}
-                disabled={pending}
-                onChange={(event) => setNewClanName(event.target.value)}
-              />
-              <Button type="submit" disabled={pending}>
-                <Plus aria-hidden="true" />
-                {translate(locale, 'rootAddClan')}
-              </Button>
-            </form>
+            <label className="sr-only" htmlFor="root-clan-search">
+              {translate(locale, 'rootSearchClans')}
+            </label>
+            <Input
+              id="root-clan-search"
+              type="search"
+              className="root-clan-search"
+              placeholder={translate(locale, 'rootSearchClans')}
+              value={clanQuery}
+              onChange={(event) => setClanQuery(event.target.value)}
+            />
+            <Button
+              type="button"
+              disabled={pending}
+              onClick={() => {
+                setError('');
+                setNewClanName('');
+              }}
+            >
+              <Plus aria-hidden="true" />
+              {translate(locale, 'rootAddClan')}
+            </Button>
           </div>
           <Table className="root-grid">
             <TableHeader>
@@ -547,7 +474,14 @@ export function RootSpace({
                   </TableCell>
                 </TableRow>
               )}
-              {clans.map((clan) => (
+              {loaded && clans.length > 0 && visibleClans.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={5}>
+                    {translate(locale, 'rootNoClanMatch')}
+                  </TableCell>
+                </TableRow>
+              )}
+              {visibleClans.map((clan) => (
                 <TableRow key={clan.id}>
                   <TableCell>
                     {renaming?.id === clan.id ? (
@@ -585,11 +519,16 @@ export function RootSpace({
                         </Button>
                       </form>
                     ) : (
-                      <div className="root-grid__name">
+                      <div className="root-grid__name root-grid__name--clan">
+                        <Image
+                          className="root-clan-avatar"
+                          width={64}
+                          height={64}
+                          unoptimized
+                          src={clan.avatarImageUrl ?? '/clan-emblem.png'}
+                          alt=""
+                        />
                         <strong>{clan.name}</strong>
-                        {clan.name === DEFAULT_CLAN_PLACEHOLDER_NAME && (
-                          <small>{translate(locale, 'rootClanNameHint')}</small>
-                        )}
                       </div>
                     )}
                   </TableCell>
@@ -608,7 +547,7 @@ export function RootSpace({
                         type="button"
                         size="sm"
                         disabled={pending}
-                        onClick={() => onOpenArchive(clan.id)}
+                        onClick={() => onNavigate(clanPath(clan.id))}
                       >
                         <BookOpen aria-hidden="true" />
                         {translate(locale, 'rootViewArchive')}
@@ -618,12 +557,12 @@ export function RootSpace({
                         size="sm"
                         variant="outline"
                         disabled={pending}
-                        onClick={() => {
-                          setMemberClanId(clan.id);
-                          setTab('members');
-                        }}
+                        onClick={() =>
+                          onNavigate(rootPath({ tab: 'clan', clanId: clan.id }))
+                        }
                       >
-                        {translate(locale, 'rootMembers')}
+                        <Pencil aria-hidden="true" />
+                        {translate(locale, 'rootEditClan')}
                       </Button>
                       <Button
                         type="button"
@@ -636,6 +575,48 @@ export function RootSpace({
                       >
                         {translate(locale, 'rootRename')}
                       </Button>
+                      <label
+                        className={buttonVariants({
+                          variant: 'outline',
+                          size: 'sm',
+                        })}
+                        aria-disabled={pending || undefined}
+                      >
+                        <ImageUp aria-hidden="true" />
+                        {translate(locale, 'rootClanAvatar')}
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          className="sr-only"
+                          disabled={pending}
+                          aria-label={`${translate(locale, 'rootClanAvatar')}: ${clan.name}`}
+                          onChange={(event) => {
+                            const file = event.target.files?.[0];
+                            event.target.value = '';
+                            if (!file) return;
+                            void run(async () =>
+                              updateRootClan(clan.id, {
+                                avatarImageUrl: await compressAvatarImage(file),
+                              }),
+                            );
+                          }}
+                        />
+                      </label>
+                      {clan.avatarImageUrl && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={pending}
+                          onClick={() =>
+                            void run(() =>
+                              updateRootClan(clan.id, { avatarImageUrl: null }),
+                            )
+                          }
+                        >
+                          {translate(locale, 'rootRemoveAvatar')}
+                        </Button>
+                      )}
                       <Button
                         type="button"
                         size="sm"
@@ -655,131 +636,12 @@ export function RootSpace({
         </section>
       )}
 
-      {tab === 'members' && (
-        <section className="root-panel" aria-labelledby="root-members-heading">
-          <div className="root-panel__bar">
-            <h2 id="root-members-heading">
-              {translate(locale, 'rootMembers')}
-            </h2>
-            <div className="root-panel__filters">
-              <label className="root-panel__field">
-                <span>{translate(locale, 'rootSelectClan')}</span>
-                <select
-                  className="admin-select"
-                  value={selectedClanId ?? ''}
-                  onChange={(event) => setMemberClanId(event.target.value)}
-                  disabled={clans.length === 0}
-                >
-                  {clans.map((clan) => (
-                    <option key={clan.id} value={clan.id}>
-                      {clan.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="root-panel__field">
-                <span>{translate(locale, 'rootSearchMembers')}</span>
-                <Input
-                  type="search"
-                  value={memberQuery}
-                  onChange={(event) => setMemberQuery(event.target.value)}
-                />
-              </label>
-              <Button
-                type="button"
-                disabled={pending || !selectedClanId}
-                onClick={() => setMemberDialog({ member: null })}
-              >
-                <Plus aria-hidden="true" />
-                {translate(locale, 'adminAddMember')}
-              </Button>
-            </div>
-          </div>
-          <p className="root-panel__count">
-            {translate(locale, 'rootMemberCountLabel', {
-              count: visibleMembers.length,
-            })}
-          </p>
-          <Table className="root-grid">
-            <TableHeader>
-              <TableRow>
-                <TableHead>{translate(locale, 'colName')}</TableHead>
-                <TableHead>{translate(locale, 'colGender')}</TableHead>
-                <TableHead className="root-grid__num">
-                  {translate(locale, 'colGeneration')}
-                </TableHead>
-                <TableHead className="root-grid__num">
-                  {translate(locale, 'colBirth')}
-                </TableHead>
-                <TableHead>{translate(locale, 'colStatus')}</TableHead>
-                <TableHead>{translate(locale, 'colParents')}</TableHead>
-                <TableHead>{translate(locale, 'colSpouses')}</TableHead>
-                <TableHead className="root-grid__actions">
-                  {translate(locale, 'colActions')}
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {visibleMembers.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={8}>
-                    {translate(locale, 'rootNoMembers')}
-                  </TableCell>
-                </TableRow>
-              )}
-              {visibleMembers.map((member) => (
-                <TableRow key={member.id}>
-                  <TableCell>
-                    <div className="root-grid__name">
-                      <strong>{member.fullName}</strong>
-                      {member.familiarName && (
-                        <small>{member.familiarName}</small>
-                      )}
-                    </div>
-                  </TableCell>
-                  <TableCell>{genderLabel(member, locale)}</TableCell>
-                  <TableCell className="root-grid__num">
-                    {member.generation}
-                  </TableCell>
-                  <TableCell className="root-grid__num">
-                    {member.birthYear ?? '—'}
-                  </TableCell>
-                  <TableCell>{statusLabel(member, locale)}</TableCell>
-                  <TableCell>
-                    {member.parentIds.map(memberName).join(', ') || '—'}
-                  </TableCell>
-                  <TableCell>
-                    {member.spouseIds.map(memberName).join(', ') || '—'}
-                  </TableCell>
-                  <TableCell className="root-grid__actions">
-                    <div className="root-list__actions">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={pending}
-                        aria-label={`${translate(locale, 'adminEditMember')} ${member.fullName}`}
-                        onClick={() => setMemberDialog({ member })}
-                      >
-                        <Pencil aria-hidden="true" />
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="destructive"
-                        disabled={pending}
-                        aria-label={`${translate(locale, 'adminDeleteMember')} ${member.fullName}`}
-                        onClick={() => removeMember(member)}
-                      >
-                        <Trash2 aria-hidden="true" />
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </section>
+      {editClanId && (
+        <RootClanEditor
+          clanId={editClanId}
+          clanName={loaded ? clanName(editClanId) : ''}
+          locale={locale}
+        />
       )}
 
       {tab === 'accounts' && (
@@ -864,6 +726,53 @@ export function RootSpace({
       )}
 
       <Dialog
+        open={newClanName !== null}
+        onOpenChange={(open) => {
+          if (!open) setNewClanName(null);
+        }}
+      >
+        <DialogContent className="admin-dialog admin-dialog--compact">
+          <DialogHeader>
+            <DialogTitle>{translate(locale, 'rootAddClan')}</DialogTitle>
+          </DialogHeader>
+          <form className="admin-form" onSubmit={addClan}>
+            {error && (
+              <p className="admin-error" role="alert">
+                {error}
+              </p>
+            )}
+            <div className="admin-field">
+              <label htmlFor="root-new-clan">
+                {translate(locale, 'rootClanName')} *
+              </label>
+              <Input
+                id="root-new-clan"
+                required
+                maxLength={120}
+                value={newClanName ?? ''}
+                disabled={pending}
+                onChange={(event) => setNewClanName(event.target.value)}
+              />
+            </div>
+            <div className="admin-form-actions">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setNewClanName(null)}
+                disabled={pending}
+              >
+                {translate(locale, 'rootCancel')}
+              </Button>
+              <Button type="submit" disabled={pending}>
+                <Plus aria-hidden="true" />
+                {translate(locale, 'rootAddClan')}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
         open={Boolean(accountDialog)}
         onOpenChange={(open) => {
           if (!open) setAccountDialog(null);
@@ -876,9 +785,6 @@ export function RootSpace({
                 ? accountDialog.account.name
                 : translate(locale, 'rootAddAccount')}
             </DialogTitle>
-            <DialogDescription>
-              {translate(locale, 'rootPasswordHint')}
-            </DialogDescription>
           </DialogHeader>
           {accountDialog && (
             <AccountForm
@@ -902,36 +808,6 @@ export function RootSpace({
                 if (saved) setAccountDialog(null);
                 return saved;
               }}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
-
-      <Dialog
-        open={Boolean(memberDialog)}
-        onOpenChange={(open) => {
-          if (!open) setMemberDialog(null);
-        }}
-      >
-        <DialogContent className="admin-dialog">
-          <DialogHeader>
-            <DialogTitle>
-              {memberDialog?.member
-                ? memberDialog.member.fullName
-                : translate(locale, 'adminAddMember')}
-            </DialogTitle>
-            <DialogDescription>
-              {selectedClanId ? clanName(selectedClanId) : ''}
-            </DialogDescription>
-          </DialogHeader>
-          {memberDialog && (
-            <AdminMemberForm
-              key={memberDialog.member?.id ?? 'new-member'}
-              member={memberDialog.member}
-              members={members}
-              pending={pending}
-              onCancel={() => setMemberDialog(null)}
-              onSubmit={saveMember}
             />
           )}
         </DialogContent>

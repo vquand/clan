@@ -9,6 +9,7 @@ import {
   parseCookies,
   verifySessionToken,
 } from './admin-auth.mjs';
+import { imageUrl } from './admin-validation.mjs';
 
 export const DEFAULT_CLAN_ID = '00000000-0000-4000-8000-000000000001';
 export const ACCOUNT_PASSWORD_MIN_LENGTH = 8;
@@ -51,22 +52,30 @@ function parseAccountSubject(subject) {
   return match ? { id: match[1], version: Number(match[2]) } : null;
 }
 
+function clanSummary(row) {
+  return {
+    id: String(row.id),
+    name: row.name,
+    ...(row.avatar_image_url ? { avatarImageUrl: row.avatar_image_url } : {}),
+  };
+}
+
 export async function listClans(database) {
   const rows = await database`
-    SELECT id, name FROM clans ORDER BY created_at, name, id
+    SELECT id, name, avatar_image_url FROM clans ORDER BY created_at, name, id
   `;
-  return rows.map((row) => ({ id: String(row.id), name: row.name }));
+  return rows.map(clanSummary);
 }
 
 async function accountClans(database, accountId) {
   const rows = await database`
-    SELECT clans.id, clans.name
+    SELECT clans.id, clans.name, clans.avatar_image_url
     FROM account_clans
     JOIN clans ON clans.id = account_clans.clan_id
     WHERE account_clans.account_id = ${accountId}
     ORDER BY clans.created_at, clans.name, clans.id
   `;
-  return rows.map((row) => ({ id: String(row.id), name: row.name }));
+  return rows.map(clanSummary);
 }
 
 export function hasRootSession(request, env) {
@@ -223,7 +232,7 @@ function uniqueConflict(error, code, message) {
 export async function listClansWithCounts(database) {
   const rows = await database`
     SELECT
-      clans.id, clans.name, clans.created_at,
+      clans.id, clans.name, clans.avatar_image_url, clans.created_at,
       (SELECT count(*) FROM members WHERE members.clan_id = clans.id) AS member_count,
       (SELECT count(*) FROM events WHERE events.clan_id = clans.id) AS event_count,
       (SELECT count(*) FROM account_clans WHERE account_clans.clan_id = clans.id) AS account_count
@@ -231,8 +240,7 @@ export async function listClansWithCounts(database) {
     ORDER BY clans.created_at, clans.name, clans.id
   `;
   return rows.map((row) => ({
-    id: String(row.id),
-    name: row.name,
+    ...clanSummary(row),
     memberCount: Number(row.member_count),
     eventCount: Number(row.event_count),
     accountCount: Number(row.account_count),
@@ -267,13 +275,32 @@ export async function createClan(database, body) {
   return findClan(database, id);
 }
 
+/** PATCH body: `name`, `avatarImageUrl` (null clears it), or both. */
 export async function updateClan(database, id, body) {
   assertUuid(id, 'Clan ID');
-  const name = normalizeName(body.name, 'Clan name');
+  const hasAvatar = Object.hasOwn(body ?? {}, 'avatarImageUrl');
+  if (!hasAvatar && !Object.hasOwn(body ?? {}, 'name')) {
+    throw httpError(422, 'VALIDATION_ERROR', 'Nothing to update');
+  }
+  const current =
+    await database`SELECT name, avatar_image_url FROM clans WHERE id = ${id}`;
+  if (current.length === 0) throw httpError(404, 'NOT_FOUND', 'Clan not found');
+  const name = Object.hasOwn(body, 'name')
+    ? normalizeName(body.name, 'Clan name')
+    : current[0].name;
+  let avatar = current[0].avatar_image_url ?? null;
+  if (hasAvatar) {
+    try {
+      avatar = imageUrl(body.avatarImageUrl);
+    } catch (error) {
+      throw httpError(422, 'VALIDATION_ERROR', error.message);
+    }
+  }
   let result;
   try {
     result = await database`
-      UPDATE clans SET name = ${name}, updated_at = CURRENT_TIMESTAMP
+      UPDATE clans
+      SET name = ${name}, avatar_image_url = ${avatar}, updated_at = CURRENT_TIMESTAMP
       WHERE id = ${id}
       RETURNING id
     `;

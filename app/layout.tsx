@@ -51,7 +51,15 @@ export default function RootLayout({
         <script
           dangerouslySetInnerHTML={{
             __html:
-              "if(/iPhone|iPod/.test(navigator.userAgent))document.documentElement.dataset.platform='iphone'",
+              // iPadOS Safari reports a Mac user agent; touch support tells it apart.
+              "if(/iPhone|iPod|iPad/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1))document.documentElement.dataset.platform='ios'",
+          }}
+        />
+        <script
+          dangerouslySetInnerHTML={{
+            // A page from an older build names CSS/JS files that no longer exist: drop the
+            // offline cache and reload once instead of hanging on the loading screen.
+            __html: `addEventListener('error',function(e){var t=e.target,u=t&&(t.href||t.src);if(!u||u.indexOf('/_next/static/')<0||sessionStorage.getItem('stale-reload'))return;sessionStorage.setItem('stale-reload','1');Promise.all([navigator.serviceWorker?navigator.serviceWorker.getRegistrations().then(function(r){return Promise.all(r.map(function(x){return x.unregister()}))}):0,self.caches?caches.keys().then(function(k){return Promise.all(k.map(function(n){return caches.delete(n)}))}):0]).finally(function(){location.reload()})},true);addEventListener('load',function(){setTimeout(function(){sessionStorage.removeItem('stale-reload')},10000)})`,
           }}
         />
       </head>

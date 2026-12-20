@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowRight,
   CalendarDays,
+  Flag,
   ChevronDown,
   ChevronRight,
   ChevronUp,
@@ -12,13 +13,10 @@ import {
   LogOut,
   KeyRound,
   MapPin,
-  Pencil,
-  Plus,
   Search,
   ShieldCheck,
   Sprout,
   TreePine,
-  Trash2,
   UserRound,
   Users,
   UsersRound,
@@ -53,13 +51,9 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { AdminAvatarPicker } from '@/components/admin/admin-avatar-picker';
-import { AdminEventForm } from '@/components/admin/admin-event-form';
-import { AdminLocationForm } from '@/components/admin/admin-location-form';
-import { AdminMemberForm } from '@/components/admin/admin-member-form';
-import { AdminSiblingOrder } from '@/components/admin/admin-sibling-order';
 import { ThemeToggle } from '@/components/theme-toggle';
-import type { ClanEvent, ClanLocation, Member } from '@/data/types';
+import type { ClanEvent, Member } from '@/data/types';
+import { useDocumentHead } from '@/hooks/use-document-head';
 import { useIsMobile } from '@/hooks/use-mobile';
 import {
   buildCalendarDays,
@@ -71,7 +65,6 @@ import {
   getLunarDate,
   getMoonPhase,
   getRelatives,
-  getSiblings,
   orderCoupleMembers,
   type CalendarEvent,
 } from '@/lib/clan';
@@ -95,46 +88,21 @@ import {
   READING_SIZE_STORAGE_KEY,
   type ReadingSize,
 } from '@/lib/preferences';
-import {
-  AdminApiError,
-  createEvent,
-  createLocation,
-  deleteEvent,
-  deleteLocation,
-  fetchAdminData,
-  getAdminSession,
-  loginAdmin,
-  logoutAdmin,
-  reorderSiblings,
-  updateEvent,
-  updateLocation,
-  updateMember,
-} from '@/lib/admin-api';
-import type {
-  AdminData,
-  AdminEventInput,
-  AdminLocationInput,
-  AdminMemberInput,
-} from '@/lib/admin-contract';
+import { AdminApiError, loginAdmin } from '@/lib/admin-api';
 import type { ClanSummary, ClanViewer } from '@/lib/clan-contract';
 
 const tabs = [
   { value: 'calendar', labelKey: 'tabCalendar', icon: CalendarDays },
   { value: 'tree', labelKey: 'tabTree', icon: TreePine },
   { value: 'members', labelKey: 'tabMembers', icon: Users },
-  { value: 'locations', labelKey: 'tabLocations', icon: MapPin },
 ] as const;
 
 function ArchiveAdminAccess({
   locale,
-  authenticated,
   onAuthenticated,
-  onLogout,
 }: {
   locale: Locale;
-  authenticated: boolean;
   onAuthenticated: () => Promise<void>;
-  onLogout: () => Promise<void>;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [username, setUsername] = useState('');
@@ -161,39 +129,6 @@ function ArchiveAdminAccess({
     } finally {
       setPending(false);
     }
-  }
-
-  if (authenticated) {
-    return (
-      <div className="archive-admin-login archive-admin-login--authenticated">
-        <span className="archive-admin-status">
-          <ShieldCheck aria-hidden="true" />
-          {translate(locale, 'adminMode')}
-        </span>
-        <Button
-          className="archive-admin-trigger"
-          type="button"
-          variant="ghost"
-          size="sm"
-          disabled={pending}
-          onClick={() => {
-            setPending(true);
-            setError('');
-            void onLogout()
-              .catch(() => setError(translate(locale, 'adminLoginError')))
-              .finally(() => setPending(false));
-          }}
-        >
-          <LogOut aria-hidden="true" />
-          {translate(locale, 'adminSignOut')}
-        </Button>
-        {error && (
-          <span className="archive-admin-error" role="alert">
-            {error}
-          </span>
-        )}
-      </div>
-    );
   }
 
   if (!expanded) {
@@ -517,55 +452,19 @@ function MemberCard({
   );
 }
 
-type MembersAdminControls = {
-  pending: boolean;
-  onAdd?: () => void;
-  onSiblingOrderSave: (member: Member, order: number) => Promise<boolean>;
-};
-
 function MembersView({
   members,
   locale,
   onSelect,
-  admin,
 }: {
   members: Member[];
   locale: Locale;
   onSelect: (member: Member) => void;
-  admin?: MembersAdminControls;
 }) {
   const [query, setQuery] = useState('');
-  const [siblingOf, setSiblingOf] = useState('');
-  const [siblingOrderDrafts, setSiblingOrderDrafts] = useState<
-    Record<string, string>
-  >({});
-  const [siblingOrderErrors, setSiblingOrderErrors] = useState<
-    Record<string, string>
-  >({});
-  const siblingFilterOptions = useMemo(
-    () =>
-      members
-        .filter((member) => getSiblings(member.id, members).length > 1)
-        .sort((left, right) => left.fullName.localeCompare(right.fullName)),
-    [members],
-  );
-  const activeSiblingFilter = siblingFilterOptions.some(
-    (member) => member.id === siblingOf,
-  )
-    ? siblingOf
-    : '';
-  const orderedSiblingMembers = useMemo(
-    () =>
-      activeSiblingFilter ? getSiblings(activeSiblingFilter, members) : [],
-    [activeSiblingFilter, members],
-  );
-  const siblingOrderById = new Map(
-    orderedSiblingMembers.map((member, index) => [member.id, index + 1]),
-  );
   const filteredMembers = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase(getIntlLocale(locale));
-    const sourceMembers = activeSiblingFilter ? orderedSiblingMembers : members;
-    return sourceMembers.filter((member) => {
+    return members.filter((member) => {
       const matchesText = [
         member.fullName,
         member.familiarName,
@@ -578,7 +477,7 @@ function MembersView({
         );
       return matchesText;
     });
-  }, [activeSiblingFilter, locale, members, orderedSiblingMembers, query]);
+  }, [locale, members, query]);
 
   const generationCount = new Set(members.map((member) => member.generation))
     .size;
@@ -595,7 +494,6 @@ function MembersView({
             })}
           </h2>
         </div>
-        <p>{translate(locale, 'memberIntro')}</p>
       </div>
       <MemberLegend locale={locale} />
       <div className="member-toolbar">
@@ -613,140 +511,17 @@ function MembersView({
             placeholder={translate(locale, 'searchPlaceholder')}
           />
         </div>
-        {admin && (
-          <div className="member-sibling-filter">
-            <label htmlFor="member-sibling-filter">
-              {translate(locale, 'adminShowSiblingsOf')}
-            </label>
-            <select
-              id="member-sibling-filter"
-              className="admin-select"
-              value={activeSiblingFilter}
-              onChange={(event) => {
-                setSiblingOf(event.target.value);
-                setQuery('');
-              }}
-            >
-              <option value="">{translate(locale, 'adminAllMembers')}</option>
-              {siblingFilterOptions.map((member) => (
-                <option key={member.id} value={member.id}>
-                  {member.fullName}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-        {admin?.onAdd && (
-          <Button type="button" onClick={admin.onAdd}>
-            <Plus aria-hidden="true" />
-            {translate(locale, 'adminAddMember')}
-          </Button>
-        )}
       </div>
       {filteredMembers.length ? (
         <div className="member-grid">
-          {filteredMembers.map((member) =>
-            admin ? (
-              <div className="member-card-admin" key={member.id}>
-                {activeSiblingFilter && (
-                  <div className="member-card-admin__order">
-                    <label htmlFor={`member-order-${member.id}`}>
-                      {translate(locale, 'adminSiblingOrder')}
-                    </label>
-                    <Input
-                      id={`member-order-${member.id}`}
-                      type="text"
-                      inputMode="numeric"
-                      pattern="[1-9][0-9]*"
-                      value={
-                        siblingOrderDrafts[member.id] ??
-                        String(siblingOrderById.get(member.id) ?? 1)
-                      }
-                      aria-invalid={Boolean(siblingOrderErrors[member.id])}
-                      onChange={(event) => {
-                        const value = event.currentTarget.value;
-                        if (value === '' || /^\d+$/.test(value)) {
-                          setSiblingOrderDrafts((current) => ({
-                            ...current,
-                            [member.id]: value.replace(/^0+(?=\d)/, ''),
-                          }));
-                          setSiblingOrderErrors((current) => {
-                            const next = { ...current };
-                            delete next[member.id];
-                            return next;
-                          });
-                        }
-                      }}
-                      onKeyDown={(event) => {
-                        if (['e', 'E', '+', '-', '.'].includes(event.key)) {
-                          event.preventDefault();
-                        }
-                        if (event.key === 'Enter') {
-                          event.preventDefault();
-                          event.currentTarget.blur();
-                        }
-                      }}
-                      onBlur={() => {
-                        const value =
-                          siblingOrderDrafts[member.id] ??
-                          String(siblingOrderById.get(member.id) ?? 1);
-                        if (!/^[1-9]\d*$/.test(value)) {
-                          setSiblingOrderErrors((current) => ({
-                            ...current,
-                            [member.id]: translate(
-                              locale,
-                              'adminSiblingOrderInvalid',
-                            ),
-                          }));
-                          return;
-                        }
-                        if (Number(value) > orderedSiblingMembers.length) {
-                          setSiblingOrderErrors((current) => ({
-                            ...current,
-                            [member.id]: translate(
-                              locale,
-                              'adminSiblingOrderRange',
-                              { count: orderedSiblingMembers.length },
-                            ),
-                          }));
-                          return;
-                        }
-                        if (Number(value) !== siblingOrderById.get(member.id)) {
-                          void admin
-                            .onSiblingOrderSave(member, Number(value))
-                            .then((saved) => {
-                              if (!saved) return;
-                              setSiblingOrderDrafts((current) => ({
-                                ...current,
-                                [member.id]: value,
-                              }));
-                            });
-                        }
-                      }}
-                      aria-label={`${translate(locale, 'adminSiblingOrder')} for ${member.fullName}`}
-                    />
-                    {siblingOrderErrors[member.id] && (
-                      <small role="alert">
-                        {siblingOrderErrors[member.id]}
-                      </small>
-                    )}
-                  </div>
-                )}
-                <MemberCard
-                  member={member}
-                  locale={locale}
-                  onSelect={onSelect}
-                />
-              </div>
-            ) : (
-              <MemberCard
-                key={member.id}
-                member={member}
-                locale={locale}
-                onSelect={onSelect}
-              />
-            ),
-          )}
+          {filteredMembers.map((member) => (
+            <MemberCard
+              key={member.id}
+              member={member}
+              locale={locale}
+              onSelect={onSelect}
+            />
+          ))}
         </div>
       ) : (
         <output className="empty-state">
@@ -865,75 +640,14 @@ function FamilyBranch({
   );
 }
 
-type SiblingGroup = { parents: Member[]; children: Member[] };
-
-function getSiblingGroups(members: Member[]): SiblingGroup[] {
-  const seen = new Set<string>();
-  const groups: SiblingGroup[] = [];
-  for (const parent of members) {
-    const children = getChildren(parent.id, members);
-    if (children.length < 2) continue;
-    const key = children.map((child) => child.id).join('|');
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const parentIds = new Set(children.flatMap((child) => child.parentIds));
-    const parents = members.filter((member) => parentIds.has(member.id));
-    groups.push({
-      parents:
-        parents.length === 2
-          ? orderCoupleMembers(parents[0], parents[1])
-          : parents.length > 0
-            ? parents
-            : [parent],
-      children,
-    });
-  }
-  return groups;
-}
-
-function TreeSiblingOrderEditor({
-  group,
-  locale,
-  pending,
-  onSave,
-}: {
-  group: SiblingGroup;
-  locale: Locale;
-  pending: boolean;
-  onSave: (memberIds: string[]) => Promise<void>;
-}) {
-  const sourceKey = group.children.map((child) => child.id).join('|');
-  const [memberIds, setMemberIds] = useState(() => sourceKey.split('|'));
-
-  return (
-    <AdminSiblingOrder
-      members={group.children}
-      memberIds={memberIds}
-      onChange={setMemberIds}
-      onSave={() => void onSave(memberIds)}
-      pending={pending}
-      headingId={`tree-sibling-order-${group.children[0]?.id ?? 'group'}`}
-      title={`Children of ${group.parents.map((parent) => parent.fullName).join(' and ')}`}
-      description={translate(locale, 'adminTreeOrderIntro')}
-    />
-  );
-}
-
-type TreeAdminControls = {
-  pending: boolean;
-  onSave: (memberIds: string[]) => Promise<void>;
-};
-
 function TreeView({
   members,
   locale,
   onSelect,
-  admin,
 }: {
   members: Member[];
   locale: Locale;
   onSelect: (member: Member) => void;
-  admin?: TreeAdminControls;
 }) {
   const treeScrollRef = useRef<HTMLElement>(null);
   const treePointerRef = useRef<{
@@ -1026,33 +740,7 @@ function TreeView({
             })}
           </h2>
         </div>
-        <p>{translate(locale, 'treeIntro')}</p>
       </div>
-      {admin && (
-        <section
-          className="admin-tree-tools"
-          aria-labelledby="admin-tree-tools-heading"
-        >
-          <div className="admin-tree-tools-heading">
-            <div>
-              <p className="eyebrow">{translate(locale, 'adminMode')}</p>
-              <h3 id="admin-tree-tools-heading">Sibling order</h3>
-            </div>
-            <p>{translate(locale, 'adminTreeOrderIntro')}</p>
-          </div>
-          <div className="admin-tree-sibling-groups">
-            {getSiblingGroups(members).map((group) => (
-              <TreeSiblingOrderEditor
-                key={group.children.map((child) => child.id).join('|')}
-                group={group}
-                locale={locale}
-                pending={admin.pending}
-                onSave={admin.onSave}
-              />
-            ))}
-          </div>
-        </section>
-      )}
       <section
         className={`tree-scroll${isPanning ? ' tree-scroll--panning' : ''}`}
         aria-label={translate(locale, 'treeLabel')}
@@ -1119,9 +807,9 @@ function EventDetail({
             <ClanEventIcon event={event} aria-hidden="true" />
           </div>
           <DialogTitle>{event.title}</DialogTitle>
-          <DialogDescription>
-            {event.description || translate(locale, 'eventDetailsIntro')}
-          </DialogDescription>
+          {event.description && (
+            <DialogDescription>{event.description}</DialogDescription>
+          )}
         </DialogHeader>
         <div className="event-detail">
           <div className="event-detail__dates">
@@ -1174,16 +862,11 @@ function EventDetail({
 function CalendarView({
   events,
   locale,
-  admin,
+  actions,
 }: {
   events: CalendarEvent[];
   locale: Locale;
-  admin?: {
-    pending: boolean;
-    onAdd: () => void;
-    onEdit: (event: CalendarEvent) => void;
-    onDelete: (event: ClanEvent) => void;
-  };
+  actions?: React.ReactNode;
 }) {
   const isMobile = useIsMobile(581);
   const [visible, setVisible] = useState({ year: 2026, month: 8 });
@@ -1314,18 +997,22 @@ function CalendarView({
                 })()}
               </span>
             </button>
-            {dayEvents.map(({ event }) => (
-              <button
-                type="button"
-                className={`day-event day-event--${event.type}`}
-                key={event.id}
-                title={event.title}
-                aria-label={`${event.title}, ${formatDate(iso, locale)}`}
-                onClick={() => selectDate(iso, true)}
-              >
-                <span className="day-event__dot" aria-hidden="true" />
-              </button>
-            ))}
+            {dayEvents.length > 0 && (
+              <div className="day-events">
+                {dayEvents.map(({ event }) => (
+                  <button
+                    type="button"
+                    className={`day-event day-event--${event.type}`}
+                    key={event.id}
+                    title={event.title}
+                    aria-label={`${event.title}, ${formatDate(iso, locale)}`}
+                    onClick={() => selectDate(iso, true)}
+                  >
+                    <Flag aria-hidden="true" fill="currentColor" />
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         );
       })}
@@ -1358,12 +1045,7 @@ function CalendarView({
           >
             <ArrowRight />
           </Button>
-          {admin && (
-            <Button type="button" onClick={admin.onAdd}>
-              <Plus aria-hidden="true" />
-              {translate(locale, 'adminAddEvent')}
-            </Button>
-          )}
+          {actions}
         </div>
       </div>
       <div
@@ -1464,97 +1146,62 @@ function CalendarView({
             </div>
           )}
           {displayedEvents.map(({ event, date }) => (
-            <div className="event-card-admin" key={`${event.id}:${date}`}>
-              <button
-                className="event-card"
-                type="button"
-                onClick={() => setSelectedEvent({ event, date })}
-                aria-label={`${event.title}, ${formatDate(date, locale)}`}
-              >
-                <div className="event-date">
-                  <strong>{new Date(`${date}T00:00:00`).getDate()}</strong>
-                  <span>
-                    {translate(locale, 'monthShort', {
-                      month: new Date(`${date}T00:00:00`).getMonth() + 1,
+            <button
+              key={`${event.id}:${date}`}
+              className="event-card"
+              type="button"
+              onClick={() => setSelectedEvent({ event, date })}
+              aria-label={`${event.title}, ${formatDate(date, locale)}`}
+            >
+              <div className="event-date">
+                <strong>{new Date(`${date}T00:00:00`).getDate()}</strong>
+                <span>
+                  {translate(locale, 'monthShort', {
+                    month: new Date(`${date}T00:00:00`).getMonth() + 1,
+                  })}
+                </span>
+              </div>
+              <div>
+                <div className="event-card__meta">
+                  <Badge variant="outline">
+                    {eventTypeLabel(event, locale)}
+                  </Badge>
+                  <ClanEventIcon event={event} aria-hidden="true" />
+                </div>
+                <h4 className="event-card__title" title={event.title}>
+                  {event.title}
+                </h4>
+                <div className="event-card__dates">
+                  <div className="event-card__date">
+                    <CalendarTypeIcon calendar="solar" aria-hidden="true" />
+                    <span className="eyebrow">
+                      {translate(locale, 'solarDate')}
+                    </span>
+                    <strong>{formatDate(date, locale)}</strong>
+                  </div>
+                  <div className="event-card__date event-card__date--lunar">
+                    <CalendarTypeIcon calendar="lunar" aria-hidden="true" />
+                    <span className="eyebrow">
+                      {translate(locale, 'lunarDateLabel')}
+                    </span>
+                    <strong>{formatLunarDate(date, locale)}</strong>
+                  </div>
+                </div>
+                {event.location && (
+                  <p>
+                    <MapPin aria-hidden="true" /> {event.location}
+                  </p>
+                )}
+                {event.calendar === 'lunar' && (
+                  <small>
+                    {translate(locale, 'lunarVerified', {
+                      day: event.day,
+                      month: event.month,
                     })}
-                  </span>
-                </div>
-                <div>
-                  <div className="event-card__meta">
-                    <Badge variant="outline">
-                      {eventTypeLabel(event, locale)}
-                    </Badge>
-                    <ClanEventIcon event={event} aria-hidden="true" />
-                  </div>
-                  <h4 className="event-card__title" title={event.title}>
-                    {event.title}
-                  </h4>
-                  <div className="event-card__dates">
-                    <div className="event-card__date">
-                      <CalendarTypeIcon calendar="solar" aria-hidden="true" />
-                      <span className="eyebrow">
-                        {translate(locale, 'solarDate')}
-                      </span>
-                      <strong>{formatDate(date, locale)}</strong>
-                    </div>
-                    <div className="event-card__date event-card__date--lunar">
-                      <CalendarTypeIcon calendar="lunar" aria-hidden="true" />
-                      <span className="eyebrow">
-                        {translate(locale, 'lunarDateLabel')}
-                      </span>
-                      <strong>{formatLunarDate(date, locale)}</strong>
-                    </div>
-                  </div>
-                  {event.location && (
-                    <p>
-                      <MapPin aria-hidden="true" /> {event.location}
-                    </p>
-                  )}
-                  {event.calendar === 'lunar' && (
-                    <small>
-                      {translate(locale, 'lunarVerified', {
-                        day: event.day,
-                        month: event.month,
-                      })}
-                    </small>
-                  )}
-                </div>
-              </button>
-              {admin && (
-                <fieldset className="event-card-admin__actions">
-                  <legend className="sr-only">
-                    {event.title} admin actions
-                  </legend>
-                  {/* Automatic anniversaries come from member records, edited in the root space. */}
-                  {!event.anniversaryMemberId && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        setSelectedEvent(null);
-                        admin.onEdit(event);
-                      }}
-                    >
-                      <Pencil aria-hidden="true" />
-                      {translate(locale, 'adminEditEvent')}
-                    </Button>
-                  )}
-                  {!event.anniversaryMemberId && (
-                    <Button
-                      type="button"
-                      variant="destructive"
-                      size="sm"
-                      disabled={admin.pending}
-                      onClick={() => admin.onDelete(event)}
-                    >
-                      <Trash2 aria-hidden="true" />
-                      {translate(locale, 'adminDeleteEvent')}
-                    </Button>
-                  )}
-                </fieldset>
-              )}
-            </div>
+                  </small>
+                )}
+              </div>
+            </button>
           ))}
           {!displayedEvents.length && (
             <p className="event-empty">
@@ -1576,125 +1223,19 @@ function CalendarView({
   );
 }
 
-function LocationsView({
-  locations,
-  locale,
-  pending,
-  onAdd,
-  onEdit,
-  onDelete,
-}: {
-  locations: ClanLocation[];
-  locale: Locale;
-  pending: boolean;
-  onAdd: () => void;
-  onEdit: (location: ClanLocation) => void;
-  onDelete: (location: ClanLocation) => void;
-}) {
-  return (
-    <section className="view-panel" aria-labelledby="locations-heading">
-      <div className="section-heading locations-heading">
-        <div>
-          <p className="eyebrow">{translate(locale, 'tabLocations')}</p>
-          <h2 id="locations-heading">{translate(locale, 'tabLocations')}</h2>
-        </div>
-        <div>
-          <p>{translate(locale, 'adminLocationsIntro')}</p>
-          <Button type="button" onClick={onAdd}>
-            <Plus aria-hidden="true" />
-            {translate(locale, 'adminAddLocation')}
-          </Button>
-        </div>
-      </div>
-      {locations.length ? (
-        <div className="locations-grid">
-          {locations.map((location) => (
-            <article className="location-card" key={location.id}>
-              <div className="location-card__icon">
-                <MapPin aria-hidden="true" />
-              </div>
-              <div className="location-card__body">
-                <h3>{location.name}</h3>
-                <p>{location.address || translate(locale, 'unknown')}</p>
-                {location.googleMapUrl && (
-                  <a
-                    href={location.googleMapUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    {translate(locale, 'openMap')}
-                    <ExternalLink aria-hidden="true" />
-                  </a>
-                )}
-              </div>
-              <fieldset className="location-card__actions">
-                <legend className="sr-only">
-                  {location.name} admin actions
-                </legend>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => onEdit(location)}
-                >
-                  <Pencil aria-hidden="true" />
-                  {translate(locale, 'adminEditLocation')}
-                </Button>
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="sm"
-                  disabled={pending}
-                  onClick={() => onDelete(location)}
-                >
-                  <Trash2 aria-hidden="true" />
-                  {translate(locale, 'adminDeleteLocation')}
-                </Button>
-              </fieldset>
-            </article>
-          ))}
-        </div>
-      ) : (
-        <output className="empty-state">
-          <MapPin aria-hidden="true" />
-          <h3>{translate(locale, 'noLocation')}</h3>
-          <p>{translate(locale, 'adminLocationsIntro')}</p>
-        </output>
-      )}
-    </section>
-  );
-}
-
 function MemberDetail({
   member,
   members,
   locale,
   onOpenChange,
-  admin,
 }: {
   member: Member | null;
   members: Member[];
   locale: Locale;
   onOpenChange: (open: boolean) => void;
-  admin?: {
-    pending: boolean;
-    editing: boolean;
-    onEdit: (member: Member) => void;
-    onDelete: (member: Member) => void;
-    onAvatarSave: (
-      member: Member,
-      input: Pick<AdminMemberInput, 'avatarStyle' | 'avatarImageUrl'>,
-    ) => Promise<boolean>;
-    onCancelEdit: () => void;
-    onSubmit: (
-      input: AdminMemberInput,
-      siblingOrderIds?: string[],
-    ) => Promise<void>;
-  };
 }) {
   if (!member) return null;
   const related = getRelatives(member, members);
-  const isEditing = admin?.editing ?? false;
   const statusMessage = formatMemberStatus(member, locale);
   return (
     <Sheet open={Boolean(member)} onOpenChange={onOpenChange}>
@@ -1715,136 +1256,87 @@ function MemberDetail({
             )}
           </div>
         </SheetHeader>
-        {admin && !isEditing && (
-          <fieldset className="member-sheet__actions">
-            <legend className="sr-only">{member.fullName} admin actions</legend>
-            <AdminAvatarPicker
-              member={member}
-              pending={admin.pending}
-              onSave={(input) => admin.onAvatarSave(member, input)}
-            />
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={admin.pending}
-              onClick={() => admin.onEdit(member)}
-            >
-              <Pencil aria-hidden="true" />
-              {translate(locale, 'adminEditMember')}
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              size="sm"
-              disabled={admin.pending}
-              onClick={() => admin.onDelete(member)}
-            >
-              <Trash2 aria-hidden="true" />
-              {translate(locale, 'adminDeleteMember')}
-            </Button>
-          </fieldset>
-        )}
-        {isEditing && admin ? (
-          <div className="member-sheet__form">
-            <AdminMemberForm
-              key={member.id}
-              member={member}
-              members={members}
-              pending={admin.pending}
-              onCancel={admin.onCancelEdit}
-              onSubmit={admin.onSubmit}
-            />
-          </div>
-        ) : (
-          <div className="member-sheet__content">
-            {(statusMessage || member.residence) && (
-              <div className="detail-status">
-                {statusMessage && (
-                  <Badge variant="outline">{statusMessage}</Badge>
-                )}
-                {member.residence && (
-                  <span>
-                    <MapPin aria-hidden="true" />
-                    {member.residence}
-                  </span>
-                )}
-              </div>
-            )}
-            <dl className="detail-list">
-              <div>
-                <dt>{translate(locale, 'age')}</dt>
-                <dd>{formatMemberAge(member)}</dd>
-              </div>
-              <div>
-                <dt>{translate(locale, 'birthYear')}</dt>
-                <dd>{member.birthYear ?? translate(locale, 'unknown')}</dd>
-              </div>
-              <div>
-                <dt>{translate(locale, 'birthDate')}</dt>
-                <dd>{formatDate(member.birthDate, locale)}</dd>
-              </div>
-              {member.deathYear !== undefined && (
-                <div>
-                  <dt>{translate(locale, 'deathYear')}</dt>
-                  <dd>{member.deathYear}</dd>
-                </div>
+        <div className="member-sheet__content">
+          {(statusMessage || member.residence) && (
+            <div className="detail-status">
+              {statusMessage && (
+                <Badge variant="outline">{statusMessage}</Badge>
               )}
-              {member.deathDate && (
-                <div>
-                  <dt>{translate(locale, 'deathDate')}</dt>
-                  <dd>{formatDate(member.deathDate, locale)}</dd>
-                </div>
+              {member.residence && (
+                <span>
+                  <MapPin aria-hidden="true" />
+                  {member.residence}
+                </span>
               )}
-              {member.deathAnniversaryLunar && (
-                <div>
-                  <dt>{translate(locale, 'deathAnniversaryField')}</dt>
-                  <dd>
-                    {translate(locale, 'lunarDate', {
-                      day: member.deathAnniversaryLunar.day,
-                      month: member.deathAnniversaryLunar.month,
-                    })}
-                  </dd>
-                </div>
-              )}
-              {member.hometown && (
-                <div>
-                  <dt>{translate(locale, 'hometown')}</dt>
-                  <dd>{member.hometown}</dd>
-                </div>
-              )}
-            </dl>
-            {member.biography && (
-              <div className="biography">
-                <p className="eyebrow">{translate(locale, 'biography')}</p>
-                <p>{member.biography}</p>
-              </div>
-            )}
-            <div className="relationships">
-              <p className="eyebrow">{translate(locale, 'relationships')}</p>
-              {related.map((person) => (
-                <div key={person.id}>
-                  <MemberAvatar member={person} small />
-                  <span>
-                    <strong>{person.fullName}</strong>
-                    <small>
-                      {describeRelationship(member, person, members, locale)}
-                    </small>
-                  </span>
-                </div>
-              ))}
             </div>
+          )}
+          <dl className="detail-list">
+            <div>
+              <dt>{translate(locale, 'age')}</dt>
+              <dd>{formatMemberAge(member)}</dd>
+            </div>
+            <div>
+              <dt>{translate(locale, 'birthYear')}</dt>
+              <dd>{member.birthYear ?? translate(locale, 'unknown')}</dd>
+            </div>
+            <div>
+              <dt>{translate(locale, 'birthDate')}</dt>
+              <dd>{formatDate(member.birthDate, locale)}</dd>
+            </div>
+            {member.deathYear !== undefined && (
+              <div>
+                <dt>{translate(locale, 'deathYear')}</dt>
+                <dd>{member.deathYear}</dd>
+              </div>
+            )}
+            {member.deathDate && (
+              <div>
+                <dt>{translate(locale, 'deathDate')}</dt>
+                <dd>{formatDate(member.deathDate, locale)}</dd>
+              </div>
+            )}
+            {member.deathAnniversaryLunar && (
+              <div>
+                <dt>{translate(locale, 'deathAnniversaryField')}</dt>
+                <dd>
+                  {translate(locale, 'lunarDate', {
+                    day: member.deathAnniversaryLunar.day,
+                    month: member.deathAnniversaryLunar.month,
+                  })}
+                </dd>
+              </div>
+            )}
+            {member.hometown && (
+              <div>
+                <dt>{translate(locale, 'hometown')}</dt>
+                <dd>{member.hometown}</dd>
+              </div>
+            )}
+          </dl>
+          {member.biography && (
+            <div className="biography">
+              <p className="eyebrow">{translate(locale, 'biography')}</p>
+              <p>{member.biography}</p>
+            </div>
+          )}
+          <div className="relationships">
+            <p className="eyebrow">{translate(locale, 'relationships')}</p>
+            {related.map((person) => (
+              <div key={person.id}>
+                <MemberAvatar member={person} small />
+                <span>
+                  <strong>{person.fullName}</strong>
+                  <small>
+                    {describeRelationship(member, person, members, locale)}
+                  </small>
+                </span>
+              </div>
+            ))}
           </div>
-        )}
+        </div>
       </SheetContent>
     </Sheet>
   );
-}
-
-function adminErrorMessage(error: unknown) {
-  if (error instanceof AdminApiError) return error.message;
-  if (error instanceof Error) return error.message;
-  return 'The admin request failed.';
 }
 
 export function ClanArchive({
@@ -1854,26 +1346,21 @@ export function ClanArchive({
   viewer,
   members,
   events,
-  locations = [],
   isSampleData = false,
   onSelectClan,
-  onReload,
   onSignOut,
   onOpenRootSpace,
 }: {
   clanDisplayName?: string;
-  /** The clan shown; admin edits go to this clan. */
+  /** The clan shown. */
   clanId?: string | null;
   /** Every clan the viewer may switch to. */
   clans?: ClanSummary[];
   viewer?: ClanViewer;
   members: Member[];
   events: ClanEvent[];
-  locations?: ClanLocation[];
   isSampleData?: boolean;
   onSelectClan?: (clanId: string) => void;
-  /** Reloads the archive after a sign-in change or a clan change. */
-  onReload?: () => void;
   /** Signs a password account out. */
   onSignOut?: () => Promise<void>;
   /** Returns root to the root space. */
@@ -1883,73 +1370,18 @@ export function ClanArchive({
   const [selectedMember, setSelectedMember] = useState<Member | null>(null);
   const [locale, setLocale] = useState<Locale>(DEFAULT_LOCALE);
   const [readingSize, setReadingSize] = useState<ReadingSize>('standard');
-  const [adminStatus, setAdminStatus] = useState<
-    'checking' | 'anonymous' | 'loading' | 'authenticated'
-  >('checking');
-  const [adminData, setAdminData] = useState<AdminData | null>(null);
-  const [adminPending, setAdminPending] = useState(false);
-  const [adminError, setAdminError] = useState('');
-  const [eventDialogOpen, setEventDialogOpen] = useState(false);
-  const [editingEvent, setEditingEvent] = useState<ClanEvent | null>(null);
-  const [locationDialogOpen, setLocationDialogOpen] = useState(false);
-  const [editingLocation, setEditingLocation] = useState<ClanLocation | null>(
-    null,
-  );
-  const isAdmin = adminStatus === 'authenticated' && Boolean(adminData);
-  const displayedMembers = isAdmin ? (adminData?.members ?? members) : members;
-  const savedEvents = isAdmin ? (adminData?.events ?? events) : events;
   const displayedEvents = useMemo(
-    () => getCalendarEvents(displayedMembers, savedEvents, locale),
-    [displayedMembers, savedEvents, locale],
+    () => getCalendarEvents(members, events, locale),
+    [members, events, locale],
   );
-  const displayedLocations = isAdmin ? (adminData?.locations ?? []) : locations;
-  const visibleTabs = isAdmin ? tabs : tabs.slice(0, 3);
-
-  async function loadAdminData() {
-    if (!adminData) setAdminStatus('loading');
-    const data = await fetchAdminData(clanId);
-    setAdminData(data);
-    setAdminStatus('authenticated');
-    setAdminError('');
-  }
-
-  useEffect(() => {
-    let mounted = true;
-    getAdminSession()
-      .then((session) => {
-        if (!mounted) return;
-        if (!session.authenticated) {
-          setAdminStatus('anonymous');
-          return;
-        }
-        void fetchAdminData(clanId)
-          .then((data) => {
-            if (!mounted) return;
-            setAdminData(data);
-            setAdminStatus('authenticated');
-          })
-          .catch(() => {
-            if (mounted) setAdminStatus('anonymous');
-          });
-      })
-      .catch(() => {
-        if (mounted) setAdminStatus('anonymous');
-      });
-    return () => {
-      mounted = false;
-    };
-  }, [clanId]);
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       const hash = window.location.hash.slice(1);
-      const allowedTabs = isAdmin ? tabs : tabs.slice(0, 3);
-      setActiveTab(
-        allowedTabs.some((tab) => tab.value === hash) ? hash : 'calendar',
-      );
+      setActiveTab(tabs.some((tab) => tab.value === hash) ? hash : 'calendar');
     });
     return () => cancelAnimationFrame(frame);
-  }, [isAdmin]);
+  }, []);
 
   useEffect(() => {
     document.documentElement.dataset.appReady = 'true';
@@ -1976,79 +1408,18 @@ export function ClanArchive({
     window.history.replaceState(null, '', `#${value}`);
   }
 
-  async function runAdminMutation(action: () => Promise<unknown>) {
-    setAdminPending(true);
-    setAdminError('');
-    try {
-      await action();
-      await loadAdminData();
-      return true;
-    } catch (error) {
-      setAdminError(adminErrorMessage(error));
-      return false;
-    } finally {
-      setAdminPending(false);
-    }
-  }
+  const clanAvatar = clans.find((clan) => clan.id === clanId)?.avatarImageUrl;
+  const pageTitle = clanDisplayName
+    ? translate(locale, 'clanTitle', { name: clanDisplayName })
+    : translate(locale, 'brandTitle');
+  useDocumentHead(pageTitle, clanAvatar);
 
-  function openEventEditor(event: ClanEvent | null = null) {
-    setEditingEvent(event);
-    setEventDialogOpen(true);
-  }
-
-  function openLocationEditor(location: ClanLocation | null = null) {
-    setEditingLocation(location);
-    setLocationDialogOpen(true);
-  }
-
-  async function saveInlineSiblingOrder(member: Member, order: number) {
-    return runAdminMutation(() =>
-      updateMember(member.id, { siblingOrder: order }, clanId),
-    );
-  }
-
-  async function saveEvent(input: AdminEventInput) {
-    const saved = await runAdminMutation(() =>
-      editingEvent
-        ? updateEvent(editingEvent.id, input, clanId)
-        : createEvent(input, clanId),
-    );
-    if (saved) setEventDialogOpen(false);
-  }
-
-  async function removeEvent(event: ClanEvent) {
-    if (!window.confirm(`Delete ${event.title}?`)) return;
-    await runAdminMutation(() => deleteEvent(event.id, clanId));
-  }
-
-  async function saveLocation(input: AdminLocationInput) {
-    const saved = await runAdminMutation(() =>
-      editingLocation
-        ? updateLocation(editingLocation.id, input, clanId)
-        : createLocation(input, clanId),
-    );
-    if (saved) setLocationDialogOpen(false);
-  }
-
-  async function removeLocation(location: ClanLocation) {
-    if (!window.confirm(`Delete ${location.name}?`)) return;
-    await runAdminMutation(() => deleteLocation(location.id, clanId));
-  }
-
-  async function logout() {
-    await logoutAdmin();
-    setAdminData(null);
-    setAdminStatus('anonymous');
-    if (activeTab === 'locations') changeTab('calendar');
-    // Root saw every clan; reload with whatever access remains.
-    onReload?.();
-  }
   return (
     <main className="archive-shell">
       <header className="site-header">
         <div className="brand-mark">
           <Image
-            src="./clan-emblem.png"
+            src={clanAvatar ?? '/clan-emblem.png'}
             alt=""
             aria-hidden="true"
             width={1024}
@@ -2114,11 +1485,6 @@ export function ClanArchive({
           <ThemeToggle locale={locale} />
         </div>
       </header>
-      {isAdmin && adminError && (
-        <p className="admin-error admin-error--banner" role="alert">
-          {adminError}
-        </p>
-      )}
       <Tabs
         value={activeTab}
         onValueChange={changeTab}
@@ -2128,7 +1494,7 @@ export function ClanArchive({
           className="main-nav"
           aria-label={translate(locale, 'navigationLabel')}
         >
-          {visibleTabs.map(({ value, labelKey, icon: Icon }) => (
+          {tabs.map(({ value, labelKey, icon: Icon }) => (
             <TabsTrigger key={value} value={value}>
               <Icon aria-hidden="true" />
               {translate(locale, labelKey)}
@@ -2137,85 +1503,45 @@ export function ClanArchive({
         </TabsList>
         <TabsContent value="members">
           <MembersView
-            members={displayedMembers}
+            members={members}
             locale={locale}
             onSelect={setSelectedMember}
-            admin={
-              isAdmin
-                ? {
-                    pending: adminPending,
-                    onSiblingOrderSave: saveInlineSiblingOrder,
-                  }
-                : undefined
-            }
           />
         </TabsContent>
         <TabsContent value="tree">
           <TreeView
-            members={displayedMembers}
+            members={members}
             locale={locale}
             onSelect={setSelectedMember}
-            admin={
-              isAdmin
-                ? {
-                    pending: adminPending,
-                    onSave: async (memberIds) => {
-                      await runAdminMutation(() =>
-                        reorderSiblings(memberIds, clanId),
-                      );
-                    },
-                  }
-                : undefined
-            }
           />
         </TabsContent>
         <TabsContent value="calendar">
           <CalendarView
             events={displayedEvents}
             locale={locale}
-            admin={
-              isAdmin
-                ? {
-                    pending: adminPending,
-                    onAdd: () => openEventEditor(),
-                    onEdit: (event) => openEventEditor(event),
-                    onDelete: (event) => void removeEvent(event),
-                  }
-                : undefined
+            actions={
+              <CalendarSubscribe
+                locale={locale}
+                clanId={clanId}
+                calendarName={
+                  clanDisplayName
+                    ? translate(locale, 'clanTitle', { name: clanDisplayName })
+                    : undefined
+                }
+              />
             }
           />
-          <CalendarSubscribe
-            locale={locale}
-            clanId={clanId}
-            calendarName={
-              clanDisplayName
-                ? translate(locale, 'clanTitle', { name: clanDisplayName })
-                : undefined
-            }
-          />
-        </TabsContent>
-        <TabsContent value="locations">
-          {isAdmin && (
-            <LocationsView
-              locations={displayedLocations}
-              locale={locale}
-              pending={adminPending}
-              onAdd={() => openLocationEditor()}
-              onEdit={openLocationEditor}
-              onDelete={(location) => void removeLocation(location)}
-            />
-          )}
         </TabsContent>
       </Tabs>
       <footer className="site-footer">
         <span>
           <Flower2 aria-hidden="true" /> {translate(locale, 'footerBrand')}
         </span>
-        <EventNotificationSettings events={displayedEvents} locale={locale} />
-        <p>
-          {translate(locale, isSampleData ? 'footerSampleNote' : 'footerNote')}
-        </p>
-        {isAdmin && onOpenRootSpace && (
+        {activeTab === 'calendar' && (
+          <EventNotificationSettings events={displayedEvents} locale={locale} />
+        )}
+        {isSampleData && <p>{translate(locale, 'footerSampleNote')}</p>}
+        {viewer?.role === 'root' && onOpenRootSpace && (
           <Button
             className="archive-admin-trigger root-console-trigger"
             type="button"
@@ -2227,7 +1553,7 @@ export function ClanArchive({
             {translate(locale, 'rootBackToSpace')}
           </Button>
         )}
-        {!isAdmin && viewer?.role === 'account' && onSignOut && (
+        {viewer?.role === 'account' && onSignOut && (
           <div className="archive-admin-login archive-admin-login--authenticated">
             <span className="archive-admin-status">
               <UserRound aria-hidden="true" />
@@ -2245,26 +1571,21 @@ export function ClanArchive({
             </Button>
           </div>
         )}
-        <ArchiveAdminAccess
-          locale={locale}
-          authenticated={isAdmin}
-          onAuthenticated={async () => {
-            // Root works from the root space; without one, stay here in admin mode.
-            if (onOpenRootSpace) onOpenRootSpace();
-            else await loadAdminData();
-          }}
-          onLogout={logout}
-        />
+        {viewer?.role !== 'root' && onOpenRootSpace && (
+          <ArchiveAdminAccess
+            locale={locale}
+            onAuthenticated={async () => onOpenRootSpace()}
+          />
+        )}
       </footer>
       <MemberDetail
         member={
           selectedMember
-            ? (displayedMembers.find(
-                (member) => member.id === selectedMember.id,
-              ) ?? selectedMember)
+            ? (members.find((member) => member.id === selectedMember.id) ??
+              selectedMember)
             : null
         }
-        members={displayedMembers}
+        members={members}
         locale={locale}
         onOpenChange={(open) => {
           if (!open) {
@@ -2272,59 +1593,6 @@ export function ClanArchive({
           }
         }}
       />
-      {isAdmin && (
-        <>
-          <Dialog open={eventDialogOpen} onOpenChange={setEventDialogOpen}>
-            <DialogContent className="admin-dialog">
-              <DialogHeader>
-                <DialogTitle>
-                  {translate(
-                    locale,
-                    editingEvent ? 'adminEditEvent' : 'adminAddEvent',
-                  )}
-                </DialogTitle>
-                <DialogDescription>
-                  {translate(locale, 'eventDetailsIntro')}
-                </DialogDescription>
-              </DialogHeader>
-              <AdminEventForm
-                key={editingEvent?.id ?? 'new-event'}
-                event={editingEvent}
-                members={displayedMembers}
-                locations={displayedLocations}
-                pending={adminPending}
-                onCancel={() => setEventDialogOpen(false)}
-                onSubmit={saveEvent}
-              />
-            </DialogContent>
-          </Dialog>
-          <Dialog
-            open={locationDialogOpen}
-            onOpenChange={setLocationDialogOpen}
-          >
-            <DialogContent className="admin-dialog admin-dialog--compact">
-              <DialogHeader>
-                <DialogTitle>
-                  {translate(
-                    locale,
-                    editingLocation ? 'adminEditLocation' : 'adminAddLocation',
-                  )}
-                </DialogTitle>
-                <DialogDescription>
-                  {translate(locale, 'adminLocationsIntro')}
-                </DialogDescription>
-              </DialogHeader>
-              <AdminLocationForm
-                key={editingLocation?.id ?? 'new-location'}
-                location={editingLocation}
-                pending={adminPending}
-                onCancel={() => setLocationDialogOpen(false)}
-                onSubmit={saveLocation}
-              />
-            </DialogContent>
-          </Dialog>
-        </>
-      )}
     </main>
   );
 }

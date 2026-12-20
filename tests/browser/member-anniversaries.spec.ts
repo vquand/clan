@@ -83,11 +83,7 @@ test('root edits an automatic anniversary through the member record in the root 
   await page.route(/\/api\/admin\/data(\?|$)/, (route) =>
     route.fulfill({ json: { members: [ancestor], events: [], locations: [] } }),
   );
-  await page.goto('/');
-  await page
-    .getByRole('navigation')
-    .getByRole('button', { name: 'Thành viên' })
-    .click();
+  await page.goto('/root/clan/clan-1/edit');
   await page
     .getByRole('row')
     .filter({ hasText: ancestor.fullName })
@@ -98,18 +94,18 @@ test('root edits an automatic anniversary through the member record in the root 
     page.getByRole('dialog').getByLabel('Lunar anniversary day'),
   ).toHaveValue('15');
 
-  // In the archive, automatic anniversaries have no edit or delete actions.
+  // The archive is read-only, even for root.
   await page.getByRole('button', { name: 'Close' }).click();
   await page.route('**/api/clan*', (route) =>
-    route.fulfill({ json: { members: [ancestor], events: [] } }),
+    route.fulfill({
+      json: { members: [ancestor], events: [], viewer: { role: 'root' } },
+    }),
   );
-  await page
-    .getByRole('navigation')
-    .getByRole('button', { name: 'Dòng họ' })
-    .click();
-  await page.getByRole('button', { name: 'Xem gia phả' }).click();
-  await expect(page.getByText('Đang ở chế độ quản trị')).toBeVisible();
+  await page.goto('/clan/clan-1');
   await page.getByRole('button', { name: 'Xem tất cả ngày' }).click();
-  const actions = page.locator('.event-card-admin__actions');
-  await expect(actions.getByRole('button')).toHaveCount(0);
+  await expect(page.locator('.event-card')).toContainText(ancestor.fullName);
+  await expect(page.getByRole('button', { name: /^Sửa/ })).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Về không gian root' }),
+  ).toBeVisible();
 });

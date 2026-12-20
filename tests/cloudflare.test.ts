@@ -436,6 +436,40 @@ void test('Root manages clans and password accounts, and each account reads only
       root,
     ),
   );
+  const avatar = 'data:image/png;base64,iVBORw0KGgo=';
+  const withAvatar = await json(
+    await request(
+      `/api/admin/clans/${defaultClan}`,
+      'PATCH',
+      { avatarImageUrl: avatar },
+      root,
+    ),
+  );
+  assert.equal(withAvatar.name, 'Đỗ Văn');
+  assert.equal(withAvatar.avatarImageUrl, avatar);
+  assert.equal(
+    (
+      await request(
+        `/api/admin/clans/${defaultClan}`,
+        'PATCH',
+        { avatarImageUrl: 'javascript:alert(1)' },
+        root,
+      )
+    ).status,
+    422,
+  );
+  const viewerClan = (
+    await json(await request('/api/clan', 'GET', undefined, root))
+  ).clans[0];
+  assert.equal(viewerClan.avatarImageUrl, avatar);
+  await json(
+    await request(
+      `/api/admin/clans/${defaultClan}`,
+      'PATCH',
+      { avatarImageUrl: null },
+      root,
+    ),
+  );
   assert.equal(
     (await request('/api/admin/clans', 'POST', { name: 'Lê' })).status,
     401,
@@ -679,4 +713,25 @@ void test('Root manages clans and password accounts, and each account reads only
     (await request('/api/clan', 'GET', undefined, renewed)).status,
     401,
   );
+});
+
+void test('Worker serves the app page for client-routed paths', async () => {
+  const seen: string[] = [];
+  const env = {
+    ASSETS: {
+      fetch: async (request: Request) => {
+        seen.push(new URL(request.url).pathname);
+        return new Response('static shell');
+      },
+    },
+  };
+  for (const path of [
+    '/root',
+    '/root/accounts',
+    '/root/clan/abc/edit',
+    '/clan/abc',
+    '/missing',
+  ])
+    await worker.fetch(new Request(`https://clan.example${path}`), env);
+  assert.deepEqual(seen, ['/', '/', '/', '/', '/missing']);
 });

@@ -58,6 +58,7 @@ export type AdminData = ClanData;
 export interface RootClan {
   id: string;
   name: string;
+  avatarImageUrl?: string;
   memberCount: number;
   eventCount: number;
   accountCount: number;

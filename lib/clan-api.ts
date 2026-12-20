@@ -93,21 +93,56 @@ export async function logoutGuest(fetcher: typeof fetch = fetch) {
   if (!response.ok) throw await apiError(response);
 }
 
-const SELECTED_CLAN_STORAGE_KEY = 'clan-selected-id';
+export const ROOT_TABS = ['clans', 'accounts'] as const;
+export type RootTab = (typeof ROOT_TABS)[number];
+/** What the root space shows: a tab, or one clan's editor. */
+export type RootView = { tab: RootTab } | { tab: 'clan'; clanId: string };
 
-export function readSelectedClanId() {
+export type AppRoute =
+  | { kind: 'home' }
+  | ({ kind: 'root' } & RootView)
+  | { kind: 'clan'; clanId: string };
+
+function decodeId(value: string) {
   try {
-    return window.localStorage.getItem(SELECTED_CLAN_STORAGE_KEY);
+    return decodeURIComponent(value);
   } catch {
-    return null;
+    return null; // A broken escape such as `%E0%A4%A`.
   }
 }
 
-export function writeSelectedClanId(clanId: string | null) {
-  try {
-    if (clanId) window.localStorage.setItem(SELECTED_CLAN_STORAGE_KEY, clanId);
-    else window.localStorage.removeItem(SELECTED_CLAN_STORAGE_KEY);
-  } catch {
-    // Private browsing can block storage; the server then picks the first clan.
+/**
+ * Paths: `/` (clan list), `/clan/<id>` (archive), `/root`, `/root/<tab>`,
+ * `/root/clan/<id>/edit` (root's clan editor); anything else is home.
+ */
+export function parseAppRoute(pathname: string): AppRoute {
+  const parts = pathname.split('/').filter(Boolean);
+  const [first, second, third, fourth] = parts;
+  if (first === 'root' && parts.length <= 2) {
+    const tab = ROOT_TABS.find((value) => value === second);
+    if (!second || tab) return { kind: 'root', tab: tab ?? 'clans' };
   }
+  if (
+    first === 'root' &&
+    second === 'clan' &&
+    fourth === 'edit' &&
+    parts.length === 4
+  ) {
+    const clanId = decodeId(third);
+    if (clanId) return { kind: 'root', tab: 'clan', clanId };
+  }
+  if (first === 'clan' && second && parts.length === 2) {
+    const clanId = decodeId(second);
+    if (clanId) return { kind: 'clan', clanId };
+  }
+  return { kind: 'home' };
 }
+
+export function rootPath(view?: RootView) {
+  if (!view) return '/root';
+  return view.tab === 'clan'
+    ? `/root/clan/${encodeURIComponent(view.clanId)}/edit`
+    : `/root/${view.tab}`;
+}
+export const clanPath = (clanId: string) =>
+  `/clan/${encodeURIComponent(clanId)}`;
