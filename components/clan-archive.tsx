@@ -292,7 +292,10 @@ function MemberAvatar({
 function memberCardClassName(baseClass: string, member: Member) {
   const memorialClass =
     member.status === 'deceased' ? ` ${baseClass}--deceased` : '';
-  return `${baseClass} ${baseClass}--${member.gender}${memorialClass}`;
+  // Married into this clan: sons-in-law and daughters-in-law.
+  const marriedInClass =
+    member.clanRelation === 'marriage' ? ` ${baseClass}--married-in` : '';
+  return `${baseClass} ${baseClass}--${member.gender}${memorialClass}${marriedInClass}`;
 }
 
 function MemberAge({ member, locale }: { member: Member; locale: Locale }) {
@@ -329,6 +332,10 @@ function MemberLegend({
       <span>
         <i className="legend-border legend-border--female" />
         {translate(locale, 'genderFemale')}
+      </span>
+      <span>
+        <i className="legend-border legend-border--married-in" />
+        {translate(locale, 'legendMarriedIn')}
       </span>
       <span>
         <i className="legend-border legend-border--memorial" />

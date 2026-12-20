@@ -139,7 +139,6 @@
   border-color: transparent;
 }
 
-
 .dark .day-event--death-anniversary {
   color: oklch(0.72 0.12 78);
 }
@@ -607,17 +606,21 @@
   box-shadow: 0 14px 34px oklch(0.3 0.04 45 / 0.09);
 }
 .member-card--male,
-.person-pill--male {
+.person-pill.person-pill--male {
   --member-border-color: var(--male-border);
 }
 .member-card--female,
-.person-pill--female {
+.person-pill.person-pill--female {
   --member-border-color: var(--female-border);
 }
 .member-card--other,
-.person-pill--other {
+.person-pill.person-pill--other {
   --member-border-color: var(--unknown-gender-border);
   border-style: dashed;
+}
+.member-card--married-in,
+.person-pill.person-pill--married-in {
+  border-style: dotted;
 }
 .member-card:focus-visible,
 .person-pill:focus-visible {
@@ -965,6 +968,9 @@
 }
 .legend-border--female {
   border-color: var(--female-border);
+}
+.legend-border--married-in {
+  border-style: dotted;
 }
 .legend-border--memorial {
   width: 0.75rem;

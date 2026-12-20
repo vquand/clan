@@ -465,6 +465,16 @@ test('member search, profile, tree, and calendar work without browser errors', a
   await expect(
     page.locator('.person-pill').filter({ hasText: 'Nguyễn Văn An' }),
   ).not.toHaveClass(/person-pill--(lineage|marriage)/);
+  // Married in: dotted border; born in: solid.
+  await expect(
+    page.locator('.person-pill').filter({ hasText: 'Trần Thị Mai' }),
+  ).toHaveClass(/person-pill--married-in/);
+  await expect(
+    page.locator('.person-pill').filter({ hasText: 'Nguyễn Văn An' }),
+  ).not.toHaveClass(/person-pill--married-in/);
+  await expect(page.locator('.member-legend').first()).toContainText(
+    'Dâu, rể',
+  );
   await expect(
     page
       .locator('.couple-node')
