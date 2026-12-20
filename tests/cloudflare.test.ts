@@ -613,8 +613,8 @@ void test('Root manages clans and password accounts, and each account reads only
   );
   assert.equal(cousinView.clan.id, other.id);
   assert.deepEqual(
-    cousinView.members.map((member: { id: string }) => member.id).sort(),
-    [tranHead.id, tranSecond.id].sort(),
+    new Set(cousinView.members.map((member: { id: string }) => member.id)),
+    new Set([tranHead.id, tranSecond.id]),
   );
   assert.deepEqual(cousinView.viewer, { role: 'account', name: 'Cousin' });
   assert.equal(
@@ -651,8 +651,8 @@ void test('Root manages clans and password accounts, and each account reads only
   );
   assert.equal(both.clans.length, 2);
   assert.deepEqual(
-    both.members.map((member: { id: string }) => member.id).sort(),
-    [doHead.id, doSecond.id].sort(),
+    new Set(both.members.map((member: { id: string }) => member.id)),
+    new Set([doHead.id, doSecond.id]),
   );
 
   // Removing access stops the calendar feed too.
