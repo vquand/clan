@@ -102,17 +102,7 @@ void test('service worker keeps private API and mutation requests network-only',
   ok(serviceWorker.includes('caches.open(CACHE_NAME)'));
 });
 
-void test('service worker refreshes cached navigations in the background', async () => {
-  const serviceWorker = await readFile(
-    join(projectRoot, 'public/sw.js'),
-    'utf8',
-  );
-
-  ok(serviceWorker.includes('async function staleWhileRevalidate'));
-  ok(serviceWorker.includes('event.waitUntil(refresh)'));
-  ok(!serviceWorker.includes('networkFirstNavigation'));
-});
-
+// A cached page names asset files from its own deploy, so it may only be the offline fallback.
 void test('service worker opens the archive when a reminder is tapped', async () => {
   const serviceWorker = await readFile(
     join(projectRoot, 'public/sw.js'),

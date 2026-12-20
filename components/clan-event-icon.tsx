@@ -2,7 +2,7 @@ import type { ComponentProps } from 'react';
 
 import { CalendarTypeIcon } from '@/components/calendar-type-icon';
 import type { ClanEvent } from '@/data/types';
-import { cn } from '@/lib/utils';
+import { cn, foldText } from '@/lib/utils';
 
 type EventIconName =
   | 'tet'
@@ -17,20 +17,12 @@ type ClanEventIconProps = ComponentProps<'svg'> & {
   event: Pick<ClanEvent, 'id' | 'title' | 'calendar'>;
 };
 
-function normalizeEventLabel(value: string) {
-  return value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/đ/g, 'd');
-}
-
 function getEventIconName(
   event: Pick<ClanEvent, 'id' | 'title' | 'calendar'>,
 ): EventIconName | null {
   if (event.calendar !== 'lunar') return null;
 
-  const label = normalizeEventLabel(`${event.id} ${event.title}`);
+  const label = foldText(`${event.id} ${event.title}`);
   if (
     label.includes('ong cong') ||
     label.includes('ong tao') ||

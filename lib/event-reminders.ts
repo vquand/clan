@@ -205,7 +205,8 @@ export function getReminderNotification(
       data: {
         eventId: entry.eventId,
         date: entry.date,
-        url: '/#calendar',
+        // Reminders are built on the clan's page (`/clan/<id>`); tapping one reopens that clan.
+        url: `${globalThis.location?.pathname ?? '/'}#calendar`,
       },
     },
   };

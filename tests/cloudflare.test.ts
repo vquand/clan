@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import test from 'node:test';
 import worker from '../server/worker.mjs';
@@ -14,12 +14,12 @@ import {
 function database() {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec('PRAGMA foreign_keys = ON');
-  sqlite.exec(
-    readFileSync(
-      new URL('../db/d1-migrations/0001_baseline.sql', import.meta.url),
-      'utf8',
-    ),
-  );
+  const migrations = new URL('../db/d1-migrations/', import.meta.url);
+  for (const file of readdirSync(migrations)
+    .filter((name) => name.endsWith('.sql'))
+    .sort()) {
+    sqlite.exec(readFileSync(new URL(file, migrations), 'utf8'));
+  }
   const binding = {
     prepare(sql: string) {
       let values: SQLInputValue[] = [];
@@ -371,4 +371,402 @@ void test('Neon snapshot import preserves every column, tolerates retries, and d
     () => buildD1Import({ format: 1, tables: {} }),
     /missing table/,
   );
+});
+
+void test('Root manages clans and password accounts, and each account reads only its clans', async (t) => {
+  const { sqlite, binding } = database();
+  t.after(() => sqlite.close());
+  const env = {
+    DB: binding,
+    GUEST_PASSWORD: 'family-password',
+    ADMIN_USERNAME: 'admin',
+    ADMIN_PASSWORD: 'admin-password',
+    ADMIN_SESSION_SECRET: 'test-secret',
+    ASSETS: { fetch: async () => new Response('static shell') },
+  };
+  let ip = 10;
+  const request = (path: string, method = 'GET', body?: unknown, cookie = '') =>
+    worker.fetch(
+      new Request(`https://clan.example${path}`, {
+        method,
+        headers: {
+          'content-type': 'application/json',
+          cookie,
+          'cf-connecting-ip': `192.0.2.${ip}`,
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      }),
+      env,
+    );
+  const cookieOf = (response: Response) =>
+    response.headers.get('set-cookie')!.split(';')[0];
+  const json = async (response: Response, status = 200) => {
+    assert.equal(response.status, status, await response.clone().text());
+    return response.json();
+  };
+  const root = cookieOf(
+    await request('/api/admin/login', 'POST', {
+      username: 'admin',
+      password: 'admin-password',
+    }),
+  );
+
+  // The migration keeps existing data in one default clan.
+  const initial = await json(
+    await request('/api/admin/clans', 'GET', undefined, root),
+  );
+  assert.deepEqual(
+    initial.map((clan: { name: string }) => clan.name),
+    ['Default clan'],
+  );
+  const defaultClan = initial[0].id;
+  const other = await json(
+    await request('/api/admin/clans', 'POST', { name: 'Trần' }, root),
+    201,
+  );
+  assert.equal(
+    (await request('/api/admin/clans', 'POST', { name: 'Trần' }, root)).status,
+    409,
+  );
+  await json(
+    await request(
+      `/api/admin/clans/${defaultClan}`,
+      'PATCH',
+      { name: 'Đỗ Văn' },
+      root,
+    ),
+  );
+  const avatar = 'data:image/png;base64,iVBORw0KGgo=';
+  const withAvatar = await json(
+    await request(
+      `/api/admin/clans/${defaultClan}`,
+      'PATCH',
+      { avatarImageUrl: avatar },
+      root,
+    ),
+  );
+  assert.equal(withAvatar.name, 'Đỗ Văn');
+  assert.equal(withAvatar.avatarImageUrl, avatar);
+  assert.equal(
+    (
+      await request(
+        `/api/admin/clans/${defaultClan}`,
+        'PATCH',
+        { avatarImageUrl: 'javascript:alert(1)' },
+        root,
+      )
+    ).status,
+    422,
+  );
+  const viewerClan = (
+    await json(await request('/api/clan', 'GET', undefined, root))
+  ).clans[0];
+  assert.equal(viewerClan.avatarImageUrl, avatar);
+  await json(
+    await request(
+      `/api/admin/clans/${defaultClan}`,
+      'PATCH',
+      { avatarImageUrl: null },
+      root,
+    ),
+  );
+  assert.equal(
+    (await request('/api/admin/clans', 'POST', { name: 'Lê' })).status,
+    401,
+  );
+
+  const addMember = async (clanId: string, fullName: string, extra = {}) =>
+    json(
+      await request(
+        `/api/admin/members?clan=${clanId}`,
+        'POST',
+        {
+          fullName,
+          gender: 'male',
+          clanRelation: 'lineage',
+          parentIds: [],
+          spouseIds: [],
+          ...extra,
+        },
+        root,
+      ),
+      201,
+    );
+  const doHead = await addMember(defaultClan, 'Đỗ Head', {
+    isClanHead: true,
+    status: 'living',
+  });
+  const tranHead = await addMember(other.id, 'Trần Head', {
+    isClanHead: true,
+    status: 'living',
+  });
+  assert.equal(tranHead.isClanHead, true);
+  // Relationships cannot cross clans.
+  assert.equal(
+    (
+      await request(
+        `/api/admin/members?clan=${other.id}`,
+        'POST',
+        {
+          fullName: 'Cross',
+          gender: 'male',
+          clanRelation: 'lineage',
+          parentIds: [doHead.id],
+          spouseIds: [],
+        },
+        root,
+      )
+    ).status,
+    422,
+  );
+  // Editing through the wrong clan cannot reach another clan's member.
+  assert.equal(
+    (
+      await request(
+        `/api/admin/members/${doHead.id}?clan=${other.id}`,
+        'DELETE',
+        undefined,
+        root,
+      )
+    ).status,
+    404,
+  );
+  // Location names are unique per clan, not overall.
+  for (const clanId of [defaultClan, other.id]) {
+    await json(
+      await request(
+        `/api/admin/locations?clan=${clanId}`,
+        'POST',
+        { name: 'Nhà thờ họ' },
+        root,
+      ),
+      201,
+    );
+  }
+
+  const account = await json(
+    await request(
+      '/api/admin/accounts',
+      'POST',
+      { name: 'Cousin', password: 'cousin-pass', clanIds: [other.id] },
+      root,
+    ),
+    201,
+  );
+  assert.deepEqual(account.clanIds, [other.id]);
+  assert.equal(
+    (
+      await request(
+        '/api/admin/accounts',
+        'POST',
+        { name: 'Copy', password: 'cousin-pass', clanIds: [] },
+        root,
+      )
+    ).status,
+    409,
+  );
+  // The shared family password stays the guest's, never an account's.
+  for (const [method, path] of [
+    ['POST', '/api/admin/accounts'],
+    ['PATCH', `/api/admin/accounts/${account.id}`],
+  ])
+    assert.equal(
+      (
+        await request(
+          path,
+          method,
+          { name: 'Shared', password: 'family-password', clanIds: [] },
+          root,
+        )
+      ).status,
+      409,
+    );
+  assert.equal(
+    (
+      await request(
+        '/api/admin/accounts',
+        'POST',
+        { name: 'Short', password: 'short', clanIds: [] },
+        root,
+      )
+    ).status,
+    422,
+  );
+  const stored = sqlite.prepare('SELECT password_lookup FROM accounts').get();
+  assert.notEqual(stored?.password_lookup, 'cousin-pass');
+
+  const cousin = cookieOf(
+    await request('/api/guest/login', 'POST', { password: 'cousin-pass' }),
+  );
+  const cousinView = await json(
+    await request('/api/clan', 'GET', undefined, cousin),
+  );
+  assert.equal(cousinView.clan.id, other.id);
+  assert.deepEqual(
+    cousinView.members.map((member: { id: string }) => member.id),
+    [tranHead.id],
+  );
+  assert.deepEqual(cousinView.viewer, { role: 'account', name: 'Cousin' });
+  assert.equal(
+    (await request(`/api/clan?clan=${defaultClan}`, 'GET', undefined, cousin))
+      .status,
+    403,
+  );
+  assert.equal(
+    (await request('/api/admin/members', 'GET', undefined, cousin)).status,
+    401,
+  );
+
+  const link = await json(
+    await request(
+      `/api/calendar/link?clan=${other.id}`,
+      'GET',
+      undefined,
+      cousin,
+    ),
+  );
+  assert.equal((await request(link.path)).status, 200);
+
+  // Root grants a second clan; the next read sees both.
+  await json(
+    await request(
+      `/api/admin/accounts/${account.id}`,
+      'PATCH',
+      { clanIds: [other.id, defaultClan] },
+      root,
+    ),
+  );
+  const both = await json(
+    await request(`/api/clan?clan=${defaultClan}`, 'GET', undefined, cousin),
+  );
+  assert.equal(both.clans.length, 2);
+  assert.deepEqual(
+    both.members.map((member: { id: string }) => member.id),
+    [doHead.id],
+  );
+
+  // Removing access stops the calendar feed too.
+  await json(
+    await request(
+      `/api/admin/accounts/${account.id}`,
+      'PATCH',
+      { clanIds: [defaultClan] },
+      root,
+    ),
+  );
+  assert.equal((await request(link.path)).status, 404);
+
+  // A new password signs the old session out.
+  await json(
+    await request(
+      `/api/admin/accounts/${account.id}`,
+      'PATCH',
+      { password: 'cousin-pass-2' },
+      root,
+    ),
+  );
+  assert.equal(
+    (await request('/api/clan', 'GET', undefined, cousin)).status,
+    401,
+  );
+  ip += 1;
+  assert.equal(
+    (await request('/api/guest/login', 'POST', { password: 'cousin-pass' }))
+      .status,
+    401,
+  );
+  const renewed = cookieOf(
+    await request('/api/guest/login', 'POST', { password: 'cousin-pass-2' }),
+  );
+  assert.equal(
+    (await request('/api/clan', 'GET', undefined, renewed)).status,
+    200,
+  );
+
+  // The legacy shared password still reads only the original clan.
+  const guest = cookieOf(
+    await request('/api/guest/login', 'POST', { password: 'family-password' }),
+  );
+  const guestView = await json(
+    await request('/api/clan', 'GET', undefined, guest),
+  );
+  assert.equal(guestView.clan.id, defaultClan);
+  assert.equal(
+    (await request(`/api/clan?clan=${other.id}`, 'GET', undefined, guest))
+      .status,
+    403,
+  );
+
+  // Deleting a clan removes its records and every account's access to it.
+  await json(
+    await request(`/api/admin/clans/${defaultClan}`, 'DELETE', undefined, root),
+  );
+  assert.equal(
+    sqlite
+      .prepare('SELECT count(*) AS count FROM members WHERE clan_id = ?')
+      .get(defaultClan)?.count,
+    0,
+  );
+  assert.equal(
+    sqlite
+      .prepare('SELECT count(*) AS count FROM clan_locations WHERE clan_id = ?')
+      .get(defaultClan)?.count,
+    0,
+  );
+  assert.equal(
+    (await request('/api/clan', 'GET', undefined, renewed)).status,
+    403,
+  );
+  // The shared password never moves on to the next clan.
+  assert.equal(
+    (await request('/api/clan', 'GET', undefined, guest)).status,
+    403,
+  );
+  assert.equal(
+    (await request('/api/calendar/link', 'GET', undefined, guest)).status,
+    403,
+  );
+  await json(
+    await request(
+      `/api/admin/accounts/${account.id}`,
+      'DELETE',
+      undefined,
+      root,
+    ),
+  );
+  assert.equal(
+    (await request('/api/clan', 'GET', undefined, renewed)).status,
+    401,
+  );
+});
+
+void test('Worker serves the app page for client-routed paths', async () => {
+  const seen: string[] = [];
+  const env = {
+    ASSETS: {
+      fetch: async (request: Request) => {
+        seen.push(new URL(request.url).pathname);
+        return new Response('static shell');
+      },
+    },
+  };
+  for (const path of [
+    '/root',
+    '/root/accounts',
+    '/root/clan/abc/edit',
+    '/clan/abc',
+    '/missing',
+    '/root/nope',
+    '/root/clan/abc',
+  ])
+    await worker.fetch(new Request(`https://clan.example${path}`), env);
+  assert.deepEqual(seen, [
+    '/',
+    '/',
+    '/',
+    '/',
+    '/missing',
+    '/root/nope',
+    '/root/clan/abc',
+  ]);
 });

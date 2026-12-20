@@ -1,4 +1,4 @@
-const CACHE_NAME = 'clan-archive-shell-v2';
+const CACHE_NAME = 'clan-archive-shell-v3';
 const APP_SHELL = [
   '/',
   '/manifest.webmanifest',
@@ -34,25 +34,42 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-async function refreshRequest(request) {
+async function refreshRequest(request, cacheKey = request) {
   const response = await fetch(request);
-  if (response.ok && response.type === 'basic') {
+  // Only an HTML page may replace the cached app page under '/'.
+  const isPage =
+    cacheKey !== '/' ||
+    (response.headers.get('content-type') || '').includes('text/html');
+  if (response.ok && response.type === 'basic' && isPage) {
     const cache = await caches.open(CACHE_NAME);
-    await cache.put(request, response.clone());
+    await cache.put(cacheKey, response.clone());
   }
   return response;
 }
 
-async function staleWhileRevalidate(request, event) {
-  const cached = (await caches.match(request)) || (await caches.match('/'));
-  const refresh = refreshRequest(request).catch(() => undefined);
+// On a weak signal, show the saved page after this long; the network reply still updates it.
+const NETWORK_TIMEOUT_MS = 1500;
 
-  if (cached) {
-    event.waitUntil(refresh);
+// Every page path (`/`, `/root/...`, `/clan/<id>`) is the same app page: keep one copy under `/`.
+// Network first: a cached page names asset files an old deploy had, so it is only the fallback
+// when the network fails or takes longer than NETWORK_TIMEOUT_MS.
+async function networkFirst(request, event) {
+  const network = refreshRequest(request, '/');
+  const cached = await caches.match('/');
+  if (!cached) return network.catch(() => Response.error());
+
+  event.waitUntil(network.catch(() => undefined));
+  let timer;
+  const timeout = new Promise((resolve) => {
+    timer = setTimeout(resolve, NETWORK_TIMEOUT_MS);
+  });
+  try {
+    return (await Promise.race([network, timeout])) || cached;
+  } catch {
     return cached;
+  } finally {
+    clearTimeout(timer);
   }
-
-  return (await refresh) || caches.match('/');
 }
 
 async function cacheFirst(request) {
@@ -75,7 +92,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (request.mode === 'navigate') {
-    event.respondWith(staleWhileRevalidate(request, event));
+    event.respondWith(networkFirst(request, event));
     return;
   }
 

@@ -8,12 +8,29 @@ import {
   credentialsMatch,
   createSessionToken,
   getAdminConfig,
-  getCookie,
   getGuestConfig,
   guestPasswordMatches,
-  parseCookies,
   verifySessionToken,
 } from './admin-auth.mjs';
+import {
+  accountSessionSubject,
+  assertClanExists,
+  createAccount,
+  createClan,
+  deleteAccount,
+  deleteClan,
+  findAccountByPassword,
+  guestClans,
+  hasRootSession,
+  httpError,
+  listAccounts,
+  listClans,
+  listClansWithCounts,
+  resolveViewer,
+  selectClan,
+  updateAccount,
+  updateClan,
+} from './access.mjs';
 import {
   normalizeEventInput,
   normalizeLocationInput,
@@ -59,8 +76,8 @@ function isClanData(value) {
   );
 }
 
-export async function getClanData(database) {
-  if (!database) return null;
+export async function getClanData(database, clanId) {
+  if (!database || !clanId) return null;
 
   const [
     memberRows,
@@ -81,16 +98,21 @@ export async function getClanData(database) {
           death_anniversary_lunar_day,
           death_anniversary_lunar_month, hometown, residence, biography
         FROM members
+        WHERE clan_id = ${clanId}
         ORDER BY full_name, id
       `,
     database`
         SELECT child_id, parent_id
         FROM member_parents
+        JOIN members ON members.id = member_parents.child_id
+        WHERE members.clan_id = ${clanId}
         ORDER BY child_id, parent_order, parent_id
       `,
     database`
         SELECT member_a_id, member_b_id
         FROM member_spouses
+        JOIN members ON members.id = member_spouses.member_a_id
+        WHERE members.clan_id = ${clanId}
         ORDER BY member_a_id, member_b_id
       `,
     database`
@@ -99,21 +121,27 @@ export async function getClanData(database) {
           event_year, location, location_id, location_address,
           location_google_map_url, description
         FROM events
+        WHERE clan_id = ${clanId}
         ORDER BY month, day, title, id
       `,
     database`
         SELECT event_id, member_id
         FROM event_members
+        JOIN events ON events.id = event_members.event_id
+        WHERE events.clan_id = ${clanId}
         ORDER BY event_id, member_id
       `,
     database`
         SELECT event_id, year, solar_date
         FROM event_solar_dates
+        JOIN events ON events.id = event_solar_dates.event_id
+        WHERE events.clan_id = ${clanId}
         ORDER BY event_id, year
       `,
     database`
         SELECT id, name, address, google_map_url
         FROM clan_locations
+        WHERE clan_id = ${clanId}
         ORDER BY name, id
       `,
   ]);
@@ -158,23 +186,7 @@ async function readJsonBody(request) {
 }
 
 function hasAdminSession(request, env) {
-  const config = getAdminConfig(env);
-  if (!config) return false;
-  const token = getCookie(
-    parseCookies(request.headers.cookie ?? ''),
-    ADMIN_SESSION_COOKIE,
-  );
-  return verifySessionToken(token, config.sessionSecret) === config.username;
-}
-
-function hasGuestSession(request, env) {
-  const config = getGuestConfig(env);
-  if (!config) return false;
-  const token = getCookie(
-    parseCookies(request.headers.cookie ?? ''),
-    GUEST_SESSION_COOKIE,
-  );
-  return verifySessionToken(token, config.sessionSecret) === 'guest';
+  return hasRootSession(request, env);
 }
 
 function requestAdmin(request, env) {
@@ -192,19 +204,25 @@ function requestAdmin(request, env) {
   }
 }
 
-function requestClanReader(request, env) {
-  if (!getGuestConfig(env)) {
+function accountsAvailable(env, database) {
+  return Boolean(database && getAdminConfig(env));
+}
+
+async function requestClanReader(request, env, database) {
+  if (!getGuestConfig(env) && !accountsAvailable(env, database)) {
     throw Object.assign(new Error('Guest access is not configured'), {
       status: 503,
       code: 'GUEST_ACCESS_NOT_CONFIGURED',
     });
   }
-  if (!hasGuestSession(request, env) && !hasAdminSession(request, env)) {
+  const viewer = await resolveViewer(request, env, database);
+  if (!viewer) {
     throw Object.assign(new Error('Guest authentication is required'), {
       status: 401,
       code: 'GUEST_AUTHENTICATION_REQUIRED',
     });
   }
+  return viewer;
 }
 
 function uuid(value, field) {
@@ -222,10 +240,13 @@ function uuid(value, field) {
   return value;
 }
 
-async function assertMemberIds(database, memberIds) {
+async function assertMemberIds(database, clanId, memberIds) {
   const ids = memberIds.map((id) => uuid(id, 'Relationship ID'));
   const rows = await Promise.all(
-    ids.map((id) => database`SELECT id FROM members WHERE id = ${id}`),
+    ids.map(
+      (id) =>
+        database`SELECT id FROM members WHERE id = ${id} AND clan_id = ${clanId}`,
+    ),
   );
   const missing = ids.filter((_, index) => rows[index].length === 0);
   if (missing.length > 0) {
@@ -288,17 +309,17 @@ function todayInClanTimeZone() {
   };
 }
 
-function clanHeadChangeEventQueries(database, { oldHead, newHead }) {
+function clanHeadChangeEventQueries(database, clanId, { oldHead, newHead }) {
   const date = todayInClanTimeZone();
   const eventId = randomUUID();
   const event = createClanHeadChangeEvent({ oldHead, newHead, date });
   return [
     database`
       INSERT INTO events (
-        id, title, type, calendar, day, month, recurrence, event_year,
+        id, clan_id, title, type, calendar, day, month, recurrence, event_year,
         location, description
       ) VALUES (
-        ${eventId}, ${event.title}, ${event.type}, ${event.calendar},
+        ${eventId}, ${clanId}, ${event.title}, ${event.type}, ${event.calendar},
         ${event.day}, ${event.month}, ${event.recurrence}, ${event.event_year},
         ${event.location}, ${event.description}
       )
@@ -312,8 +333,14 @@ function clanHeadChangeEventQueries(database, { oldHead, newHead }) {
   ];
 }
 
-async function assertMemberRelationships(database, data, memberId, parentIds) {
-  await assertMemberIds(database, parentIds);
+async function assertMemberRelationships(
+  database,
+  clanId,
+  data,
+  memberId,
+  parentIds,
+) {
+  await assertMemberIds(database, clanId, parentIds);
   const nextMembers = data.members.filter((member) => member.id !== memberId);
   nextMembers.push({ id: memberId, parentIds });
   try {
@@ -326,11 +353,11 @@ async function assertMemberRelationships(database, data, memberId, parentIds) {
   }
 }
 
-function memberQueries(database, id, input) {
+function memberQueries(database, clanId, id, input) {
   return [
     database`
       INSERT INTO members (
-        id, full_name, familiar_name, gender, clan_relation, birth_year, birth_date,
+        id, clan_id, full_name, familiar_name, gender, clan_relation, birth_year, birth_date,
         sibling_order,
         life_status, death_year, death_date, age_at_death, age_at_death_qualifier,
         age_group, avatar_style, avatar_image_url,
@@ -338,7 +365,7 @@ function memberQueries(database, id, input) {
         death_anniversary_lunar_day, death_anniversary_lunar_month,
         hometown, residence, biography
       ) VALUES (
-        ${id}, ${input.full_name}, ${input.familiar_name}, ${input.gender},
+        ${id}, ${clanId}, ${input.full_name}, ${input.familiar_name}, ${input.gender},
         ${input.clan_relation}, ${input.birth_year}, ${input.birth_date},
         ${input.sibling_order},
         ${input.life_status}, ${input.death_year}, ${input.death_date},
@@ -365,9 +392,9 @@ function memberQueries(database, id, input) {
   ];
 }
 
-async function createMember(database, body) {
+async function createMember(database, clanId, body) {
   const input = normalizeAdminInput(normalizeMemberInput, body);
-  const data = await getClanData(database);
+  const data = await getClanData(database, clanId);
   const id = randomUUID();
   const currentHead = data.members.find((member) => member.isClanHead);
   const headChange = resolveClanHeadChange({
@@ -389,11 +416,12 @@ async function createMember(database, body) {
   };
   await assertMemberRelationships(
     database,
+    clanId,
     data,
     'new-member',
     nextInput.parentIds,
   );
-  await assertMemberIds(database, nextInput.spouseIds);
+  await assertMemberIds(database, clanId, nextInput.spouseIds);
   const queries = [
     ...(headChange.previousHeadId
       ? [
@@ -404,9 +432,9 @@ async function createMember(database, body) {
           `,
         ]
       : []),
-    ...memberQueries(database, id, nextInput),
+    ...memberQueries(database, clanId, id, nextInput),
     ...(headChange.headChanged
-      ? clanHeadChangeEventQueries(database, {
+      ? clanHeadChangeEventQueries(database, clanId, {
           oldHead: currentHead,
           newHead: headChange.newHeadId
             ? { id, fullName: input.full_name }
@@ -415,14 +443,14 @@ async function createMember(database, body) {
       : []),
   ];
   await database.transaction(queries);
-  return (await getClanData(database)).members.find(
+  return (await getClanData(database, clanId)).members.find(
     (member) => member.id === id,
   );
 }
 
-async function updateMember(database, id, body) {
+async function updateMember(database, clanId, id, body) {
   uuid(id, 'Member ID');
-  const data = await getClanData(database);
+  const data = await getClanData(database, clanId);
   const current = data.members.find((member) => member.id === id);
   if (!current) {
     throw Object.assign(new Error('Member not found'), {
@@ -453,8 +481,14 @@ async function updateMember(database, id, body) {
     is_clan_head: headChange.isClanHead,
     is_previous_clan_head: headChange.isPreviousClanHead,
   };
-  await assertMemberRelationships(database, data, id, nextInput.parentIds);
-  await assertMemberIds(database, nextInput.spouseIds);
+  await assertMemberRelationships(
+    database,
+    clanId,
+    data,
+    id,
+    nextInput.parentIds,
+  );
+  await assertMemberIds(database, clanId, nextInput.spouseIds);
 
   let siblingOrderUpdates = [];
   if (
@@ -540,7 +574,7 @@ async function updateMember(database, id, body) {
       `,
     ),
     ...(headChange.headChanged
-      ? clanHeadChangeEventQueries(database, {
+      ? clanHeadChangeEventQueries(database, clanId, {
           oldHead: currentHead,
           newHead: headChange.newHeadId
             ? { id, fullName: input.full_name }
@@ -549,17 +583,17 @@ async function updateMember(database, id, body) {
       : []),
   ];
   await database.transaction(queries);
-  return (await getClanData(database)).members.find(
+  return (await getClanData(database, clanId)).members.find(
     (member) => member.id === id,
   );
 }
 
-async function reorderSiblings(database, body) {
+async function reorderSiblings(database, clanId, body) {
   const input = normalizeAdminInput(normalizeSiblingOrderInput, body);
   const memberIds = input.memberIds.map((memberId) =>
     uuid(memberId, 'Member ID'),
   );
-  const data = await getClanData(database);
+  const data = await getClanData(database, clanId);
   const membersById = new Map(
     data.members.map((member) => [member.id, member]),
   );
@@ -604,15 +638,16 @@ async function reorderSiblings(database, body) {
     ),
   );
 
-  return (await getClanData(database)).members.filter((member) =>
+  return (await getClanData(database, clanId)).members.filter((member) =>
     requestedIds.has(member.id),
   );
 }
 
-async function deleteMember(database, id) {
+async function deleteMember(database, clanId, id) {
   uuid(id, 'Member ID');
-  const result =
-    await database`DELETE FROM members WHERE id = ${id} RETURNING id`;
+  const result = await database`
+    DELETE FROM members WHERE id = ${id} AND clan_id = ${clanId} RETURNING id
+  `;
   if (result.length === 0) {
     throw Object.assign(new Error('Member not found'), {
       status: 404,
@@ -621,13 +656,13 @@ async function deleteMember(database, id) {
   }
 }
 
-async function resolveEventLocation(database, input) {
+async function resolveEventLocation(database, clanId, input) {
   if (input.location_id) {
     const locationId = uuid(input.location_id, 'Location ID');
     const rows = await database`
       SELECT id, name, address, google_map_url
       FROM clan_locations
-      WHERE id = ${locationId}
+      WHERE id = ${locationId} AND clan_id = ${clanId}
     `;
     if (rows.length === 0) {
       throw Object.assign(new Error('Location not found'), {
@@ -654,9 +689,9 @@ async function resolveEventLocation(database, input) {
   };
   if (location.save) {
     const rows = await database`
-      INSERT INTO clan_locations (id, name, address, google_map_url)
-      VALUES (${randomUUID()}, ${location.name}, ${location.address}, ${location.googleMapUrl})
-      ON CONFLICT (name) DO UPDATE
+      INSERT INTO clan_locations (id, clan_id, name, address, google_map_url)
+      VALUES (${randomUUID()}, ${clanId}, ${location.name}, ${location.address}, ${location.googleMapUrl})
+      ON CONFLICT (clan_id, name) DO UPDATE
       SET address = EXCLUDED.address,
           google_map_url = EXCLUDED.google_map_url,
           updated_at = CURRENT_TIMESTAMP
@@ -668,14 +703,14 @@ async function resolveEventLocation(database, input) {
   return location;
 }
 
-function insertEventQuery(database, id, input, location) {
+function insertEventQuery(database, clanId, id, input, location) {
   return database`
     INSERT INTO events (
-      id, title, type, calendar, day, month, recurrence, event_year,
+      id, clan_id, title, type, calendar, day, month, recurrence, event_year,
       location, location_id, location_address, location_google_map_url,
       description
     ) VALUES (
-      ${id}, ${input.title}, ${input.type}, ${input.calendar}, ${input.day},
+      ${id}, ${clanId}, ${input.title}, ${input.type}, ${input.calendar}, ${input.day},
       ${input.month}, ${input.recurrence}, ${input.event_year},
       ${location.name}, ${location.id},
       ${location.address}, ${location.googleMapUrl}, ${input.description}
@@ -683,9 +718,9 @@ function insertEventQuery(database, id, input, location) {
   `;
 }
 
-function eventQueries(database, id, input, location) {
+function eventQueries(database, clanId, id, input, location) {
   return [
-    insertEventQuery(database, id, input, location),
+    insertEventQuery(database, clanId, id, input, location),
     ...input.relatedMemberIds.map(
       (memberId) => database`
         INSERT INTO event_members (event_id, member_id)
@@ -701,28 +736,28 @@ function eventQueries(database, id, input, location) {
   ];
 }
 
-async function createLocation(database, body) {
+async function createLocation(database, clanId, body) {
   const input = normalizeAdminInput(normalizeLocationInput, body);
   const id = randomUUID();
   await database.transaction([
     database`
-      INSERT INTO clan_locations (id, name, address, google_map_url)
-      VALUES (${id}, ${input.name}, ${input.address}, ${input.google_map_url})
+      INSERT INTO clan_locations (id, clan_id, name, address, google_map_url)
+      VALUES (${id}, ${clanId}, ${input.name}, ${input.address}, ${input.google_map_url})
     `,
   ]);
-  return (await getClanData(database)).locations?.find(
+  return (await getClanData(database, clanId)).locations?.find(
     (location) => location.id === id,
   );
 }
 
-async function updateLocation(database, id, body) {
+async function updateLocation(database, clanId, id, body) {
   uuid(id, 'Location ID');
   const input = normalizeAdminInput(normalizeLocationInput, body);
   const result = await database`
     UPDATE clan_locations
     SET name = ${input.name}, address = ${input.address},
         google_map_url = ${input.google_map_url}, updated_at = CURRENT_TIMESTAMP
-    WHERE id = ${id}
+    WHERE id = ${id} AND clan_id = ${clanId}
     RETURNING id
   `;
   if (result.length === 0) {
@@ -731,16 +766,16 @@ async function updateLocation(database, id, body) {
       code: 'NOT_FOUND',
     });
   }
-  return (await getClanData(database)).locations?.find(
+  return (await getClanData(database, clanId)).locations?.find(
     (location) => location.id === id,
   );
 }
 
-async function deleteLocation(database, id) {
+async function deleteLocation(database, clanId, id) {
   uuid(id, 'Location ID');
   const result = await database`
     DELETE FROM clan_locations
-    WHERE id = ${id}
+    WHERE id = ${id} AND clan_id = ${clanId}
     RETURNING id
   `;
   if (result.length === 0) {
@@ -751,18 +786,22 @@ async function deleteLocation(database, id) {
   }
 }
 
-async function createEvent(database, body) {
+async function createEvent(database, clanId, body) {
   const input = normalizeAdminInput(normalizeEventInput, body);
   const id = randomUUID();
-  await assertMemberIds(database, input.relatedMemberIds);
-  const location = await resolveEventLocation(database, input);
-  await database.transaction(eventQueries(database, id, input, location));
-  return (await getClanData(database)).events.find((event) => event.id === id);
+  await assertMemberIds(database, clanId, input.relatedMemberIds);
+  const location = await resolveEventLocation(database, clanId, input);
+  await database.transaction(
+    eventQueries(database, clanId, id, input, location),
+  );
+  return (await getClanData(database, clanId)).events.find(
+    (event) => event.id === id,
+  );
 }
 
-async function updateEvent(database, id, body) {
+async function updateEvent(database, clanId, id, body) {
   uuid(id, 'Event ID');
-  const data = await getClanData(database);
+  const data = await getClanData(database, clanId);
   const current = data.events.find((event) => event.id === id);
   if (!current) {
     throw Object.assign(new Error('Event not found'), {
@@ -774,8 +813,8 @@ async function updateEvent(database, id, body) {
     ...eventAsInput(current),
     ...body,
   });
-  await assertMemberIds(database, input.relatedMemberIds);
-  const location = await resolveEventLocation(database, input);
+  await assertMemberIds(database, clanId, input.relatedMemberIds);
+  const location = await resolveEventLocation(database, clanId, input);
   const queries = [
     database`
       UPDATE events
@@ -804,13 +843,16 @@ async function updateEvent(database, id, body) {
     ),
   ];
   await database.transaction(queries);
-  return (await getClanData(database)).events.find((event) => event.id === id);
+  return (await getClanData(database, clanId)).events.find(
+    (event) => event.id === id,
+  );
 }
 
-async function deleteEvent(database, id) {
+async function deleteEvent(database, clanId, id) {
   uuid(id, 'Event ID');
-  const result =
-    await database`DELETE FROM events WHERE id = ${id} RETURNING id`;
+  const result = await database`
+    DELETE FROM events WHERE id = ${id} AND clan_id = ${clanId} RETURNING id
+  `;
   if (result.length === 0) {
     throw Object.assign(new Error('Event not found'), {
       status: 404,
@@ -892,10 +934,17 @@ function sendLoginRateLimit(response, requestOrigin, retryAfter) {
   );
 }
 
-async function handleGuestRequest(request, response, url, env, loginLimiter) {
+async function handleGuestRequest(
+  request,
+  response,
+  url,
+  env,
+  database,
+  loginLimiter,
+) {
   if (url.pathname === '/api/guest/login' && request.method === 'POST') {
-    const config = getGuestConfig(env);
-    if (!config) {
+    const guestConfig = getGuestConfig(env);
+    if (!guestConfig && !accountsAvailable(env, database)) {
       sendJson(
         response,
         503,
@@ -913,7 +962,20 @@ async function handleGuestRequest(request, response, url, env, loginLimiter) {
       return true;
     }
     const body = await readJsonBody(request);
-    if (!guestPasswordMatches(body.password, config)) {
+    const account = await findAccountByPassword(database, body.password, env);
+    let token = null;
+    if (account) {
+      token = createSessionToken(
+        accountSessionSubject(account.id, account.sessionVersion),
+        getAdminConfig(env).sessionSecret,
+        { ttlSeconds: GUEST_SESSION_TTL_SECONDS },
+      );
+    } else if (guestPasswordMatches(body.password, guestConfig)) {
+      token = createSessionToken('guest', guestConfig.sessionSecret, {
+        ttlSeconds: GUEST_SESSION_TTL_SECONDS,
+      });
+    }
+    if (!token) {
       await loginLimiter.recordFailure(request, 'guest');
       sendJson(
         response,
@@ -924,9 +986,6 @@ async function handleGuestRequest(request, response, url, env, loginLimiter) {
       return true;
     }
     await loginLimiter.clear(request, 'guest');
-    const token = createSessionToken('guest', config.sessionSecret, {
-      ttlSeconds: GUEST_SESSION_TTL_SECONDS,
-    });
     sendJson(response, 200, { authenticated: true }, request.headers.origin, {
       'set-cookie': cookieHeader(
         GUEST_SESSION_COOKIE,
@@ -938,6 +997,98 @@ async function handleGuestRequest(request, response, url, env, loginLimiter) {
     return true;
   }
 
+  if (url.pathname === '/api/guest/logout' && request.method === 'POST') {
+    sendJson(response, 200, { authenticated: false }, request.headers.origin, {
+      'set-cookie': cookieHeader(
+        GUEST_SESSION_COOKIE,
+        '',
+        0,
+        secureRequest(request, env),
+      ),
+    });
+    return true;
+  }
+
+  return false;
+}
+
+/** The clan an admin request edits: ?clan=<id>, else the oldest clan. */
+async function adminClanId(url, database) {
+  const requested = url.searchParams.get('clan');
+  if (requested) {
+    await assertClanExists(database, requested);
+    return requested;
+  }
+  return (await listClans(database))[0]?.id ?? null;
+}
+
+function requireClanId(clanId) {
+  if (!clanId) {
+    throw httpError(404, 'NO_CLAN', 'Create a clan before adding records');
+  }
+  return clanId;
+}
+
+async function handleRootRequest(request, response, url, env, database) {
+  const origin = request.headers.origin;
+  const clanMatch = url.pathname.match(/^\/api\/admin\/clans(?:\/([^/]+))?$/);
+  if (clanMatch) {
+    const id = clanMatch[1] ? decodeURIComponent(clanMatch[1]) : null;
+    if (request.method === 'GET' && !id) {
+      sendJson(response, 200, await listClansWithCounts(database), origin);
+      return true;
+    }
+    if (request.method === 'POST' && !id) {
+      const clan = await createClan(database, await readJsonBody(request));
+      sendJson(response, 201, clan, origin);
+      return true;
+    }
+    if (request.method === 'PATCH' && id) {
+      const clan = await updateClan(database, id, await readJsonBody(request));
+      sendJson(response, 200, clan, origin);
+      return true;
+    }
+    if (request.method === 'DELETE' && id) {
+      await deleteClan(database, id);
+      sendJson(response, 200, { deleted: true }, origin);
+      return true;
+    }
+  }
+
+  const accountMatch = url.pathname.match(
+    /^\/api\/admin\/accounts(?:\/([^/]+))?$/,
+  );
+  if (accountMatch) {
+    const id = accountMatch[1] ? decodeURIComponent(accountMatch[1]) : null;
+    if (request.method === 'GET' && !id) {
+      sendJson(response, 200, await listAccounts(database), origin);
+      return true;
+    }
+    if (request.method === 'POST' && !id) {
+      const account = await createAccount(
+        database,
+        await readJsonBody(request),
+        env,
+      );
+      sendJson(response, 201, account, origin);
+      return true;
+    }
+    if (request.method === 'PATCH' && id) {
+      const account = await updateAccount(
+        database,
+        id,
+        await readJsonBody(request),
+        env,
+      );
+      sendJson(response, 200, account, origin);
+      return true;
+    }
+    if (request.method === 'DELETE' && id) {
+      await deleteAccount(database, id);
+      sendJson(response, 200, { deleted: true }, origin);
+      return true;
+    }
+  }
   return false;
 }
 
@@ -951,16 +1102,12 @@ async function handleAdminRequest(
   demoData,
 ) {
   if (url.pathname === '/api/admin/session' && request.method === 'GET') {
-    const config = getAdminConfig(env);
-    const token = getCookie(
-      parseCookies(request.headers.cookie ?? ''),
-      ADMIN_SESSION_COOKIE,
+    sendJson(
+      response,
+      200,
+      { authenticated: hasAdminSession(request, env) },
+      request.headers.origin,
     );
-    const authenticated = Boolean(
-      config &&
-      verifySessionToken(token, config.sessionSecret) === config.username,
-    );
-    sendJson(response, 200, { authenticated }, request.headers.origin);
     return true;
   }
 
@@ -1026,7 +1173,19 @@ async function handleAdminRequest(
   requestAdmin(request, env);
 
   if (url.pathname === '/api/admin/data' && request.method === 'GET') {
-    const data = database ? await getClanData(database) : demoData;
+    if (!database) {
+      sendJson(
+        response,
+        demoData ? 200 : 404,
+        demoData ?? errorPayload('NOT_FOUND', 'Clan data has not been seeded'),
+        request.headers.origin,
+      );
+      return true;
+    }
+    const clanId = await adminClanId(url, database);
+    const data = clanId
+      ? await getClanData(database, clanId)
+      : { members: [], events: [], locations: [] };
     sendJson(
       response,
       data ? 200 : 404,
@@ -1045,12 +1204,17 @@ async function handleAdminRequest(
     );
   }
 
+  if (await handleRootRequest(request, response, url, env, database))
+    return true;
+
   if (
     url.pathname === '/api/admin/siblings/reorder' &&
     request.method === 'POST'
   ) {
+    const clanId = requireClanId(await adminClanId(url, database));
     const members = await reorderSiblings(
       database,
+      clanId,
       await readJsonBody(request),
     );
     sendJson(response, 200, members, request.headers.origin);
@@ -1061,10 +1225,12 @@ async function handleAdminRequest(
     /^\/api\/admin\/locations(?:\/([^/]+))?$/,
   );
   if (locationMatch) {
+    const clanId = requireClanId(await adminClanId(url, database));
     const id = locationMatch[1] ? decodeURIComponent(locationMatch[1]) : null;
     if (request.method === 'POST' && !id) {
       const location = await createLocation(
         database,
+        clanId,
         await readJsonBody(request),
       );
       sendJson(response, 201, location, request.headers.origin);
@@ -1073,6 +1239,7 @@ async function handleAdminRequest(
     if (request.method === 'PATCH' && id) {
       const location = await updateLocation(
         database,
+        clanId,
         id,
         await readJsonBody(request),
       );
@@ -1080,7 +1247,7 @@ async function handleAdminRequest(
       return true;
     }
     if (request.method === 'DELETE' && id) {
-      await deleteLocation(database, id);
+      await deleteLocation(database, clanId, id);
       sendJson(response, 200, { deleted: true }, request.headers.origin);
       return true;
     }
@@ -1090,15 +1257,21 @@ async function handleAdminRequest(
     /^\/api\/admin\/members(?:\/([^/]+))?$/,
   );
   if (memberMatch) {
+    const clanId = requireClanId(await adminClanId(url, database));
     const id = memberMatch[1] ? decodeURIComponent(memberMatch[1]) : null;
     if (request.method === 'POST' && !id) {
-      const member = await createMember(database, await readJsonBody(request));
+      const member = await createMember(
+        database,
+        clanId,
+        await readJsonBody(request),
+      );
       sendJson(response, 201, member, request.headers.origin);
       return true;
     }
     if (request.method === 'PATCH' && id) {
       const member = await updateMember(
         database,
+        clanId,
         id,
         await readJsonBody(request),
       );
@@ -1106,7 +1279,7 @@ async function handleAdminRequest(
       return true;
     }
     if (request.method === 'DELETE' && id) {
-      await deleteMember(database, id);
+      await deleteMember(database, clanId, id);
       sendJson(response, 200, { deleted: true }, request.headers.origin);
       return true;
     }
@@ -1114,15 +1287,21 @@ async function handleAdminRequest(
 
   const eventMatch = url.pathname.match(/^\/api\/admin\/events(?:\/([^/]+))?$/);
   if (eventMatch) {
+    const clanId = requireClanId(await adminClanId(url, database));
     const id = eventMatch[1] ? decodeURIComponent(eventMatch[1]) : null;
     if (request.method === 'POST' && !id) {
-      const event = await createEvent(database, await readJsonBody(request));
+      const event = await createEvent(
+        database,
+        clanId,
+        await readJsonBody(request),
+      );
       sendJson(response, 201, event, request.headers.origin);
       return true;
     }
     if (request.method === 'PATCH' && id) {
       const event = await updateEvent(
         database,
+        clanId,
         id,
         await readJsonBody(request),
       );
@@ -1130,7 +1309,7 @@ async function handleAdminRequest(
       return true;
     }
     if (request.method === 'DELETE' && id) {
-      await deleteEvent(database, id);
+      await deleteEvent(database, clanId, id);
       sendJson(response, 200, { deleted: true }, request.headers.origin);
       return true;
     }
@@ -1143,6 +1322,62 @@ async function handleAdminRequest(
     request.headers.origin,
   );
   return true;
+}
+
+function viewerSummary(viewer) {
+  return { role: viewer.role, name: viewer.name ?? null };
+}
+
+/**
+ * Calendar apps cannot send cookies, so the feed URL carries a signed grant.
+ * Root and account grants name the clan and grantee, and are checked again on
+ * every fetch so removing access also stops the feed. The legacy shared guest
+ * password keeps its original single-clan token.
+ */
+function createCalendarToken(env, viewer, clanId) {
+  if (viewer.role === 'guest') {
+    return createSessionToken(
+      CALENDAR_TOKEN_SUBJECT,
+      getGuestConfig(env).sessionSecret,
+      { ttlSeconds: CALENDAR_TOKEN_TTL_SECONDS },
+    );
+  }
+  const grantee = viewer.role === 'root' ? 'root' : viewer.accountId;
+  return createSessionToken(
+    `${CALENDAR_TOKEN_SUBJECT}:${clanId}:${grantee}`,
+    getAdminConfig(env).sessionSecret,
+    { ttlSeconds: CALENDAR_TOKEN_TTL_SECONDS },
+  );
+}
+
+async function resolveCalendarClan(env, database, token) {
+  const rootConfig = getAdminConfig(env);
+  const subject = rootConfig
+    ? verifySessionToken(token, rootConfig.sessionSecret)
+    : null;
+  const grant = /^calendar:([^:]+):([^:]+)$/.exec(subject ?? '');
+  if (grant && database) {
+    const [, clanId, grantee] = grant;
+    const clans = await listClans(database);
+    const clan = clans.find((item) => item.id === clanId);
+    if (!clan) return null;
+    if (grantee === 'root') return clan;
+    const rows = await database`
+      SELECT clan_id FROM account_clans
+      WHERE account_id = ${grantee} AND clan_id = ${clanId}
+    `;
+    return rows.length > 0 ? clan : null;
+  }
+  const guestConfig = getGuestConfig(env);
+  if (
+    guestConfig &&
+    verifySessionToken(token, guestConfig.sessionSecret) ===
+      CALENDAR_TOKEN_SUBJECT
+  ) {
+    if (!database) return { id: null, name: null };
+    return (await guestClans(database))[0] ?? null;
+  }
+  return null;
 }
 
 export function createApiHandler({
@@ -1164,7 +1399,16 @@ export function createApiHandler({
     }
 
     try {
-      if (await handleGuestRequest(request, response, url, env, loginLimiter))
+      if (
+        await handleGuestRequest(
+          request,
+          response,
+          url,
+          env,
+          database,
+          loginLimiter,
+        )
+      )
         return;
       if (
         await handleAdminRequest(
@@ -1185,14 +1429,20 @@ export function createApiHandler({
       }
 
       if (request.method === 'GET' && url.pathname === '/api/calendar/link') {
-        requestClanReader(request, env);
-        const config = getGuestConfig(env);
-        const token = createSessionToken(
-          CALENDAR_TOKEN_SUBJECT,
-          config.sessionSecret,
-          {
-            ttlSeconds: CALENDAR_TOKEN_TTL_SECONDS,
-          },
+        const viewer = await requestClanReader(request, env, database);
+        const clan = database
+          ? selectClan(viewer, url.searchParams.get('clan'))
+          : null;
+        if (database && !clan) {
+          throw httpError(403, 'NO_CLAN_ACCESS', 'No clan is available');
+        }
+        if (viewer.role === 'guest' && !getGuestConfig(env)) {
+          throw httpError(403, 'NO_CLAN_ACCESS', 'No clan is available');
+        }
+        const token = createCalendarToken(
+          env,
+          database ? viewer : { ...viewer, role: 'guest' },
+          clan?.id,
         );
         sendJson(
           response,
@@ -1207,22 +1457,12 @@ export function createApiHandler({
         /^\/api\/calendar\/([A-Za-z0-9_.-]+)\.ics$/,
       );
       if (calendarMatch && request.method === 'GET') {
-        // Calendar apps cannot send login cookies, so the URL itself carries a signed token.
-        const config = getGuestConfig(env);
-        if (
-          !config ||
-          verifySessionToken(calendarMatch[1], config.sessionSecret) !==
-            CALENDAR_TOKEN_SUBJECT
-        ) {
-          sendJson(
-            response,
-            404,
-            errorPayload('NOT_FOUND', 'Not found'),
-            requestOrigin,
-          );
-          return;
-        }
-        const data = database ? await getClanData(database) : demoData;
+        const clan = await resolveCalendarClan(env, database, calendarMatch[1]);
+        const data = !clan
+          ? null
+          : database
+            ? await getClanData(database, clan.id)
+            : demoData;
         if (!data) {
           sendJson(
             response,
@@ -1257,18 +1497,61 @@ export function createApiHandler({
       }
 
       if (request.method === 'GET' && url.pathname === '/api/clan') {
-        requestClanReader(request, env);
-        const data = database ? await getClanData(database) : demoData;
-        if (!data) {
+        const viewer = await requestClanReader(request, env, database);
+        if (!database) {
+          if (!demoData) {
+            sendJson(
+              response,
+              404,
+              { error: 'Clan data has not been seeded' },
+              requestOrigin,
+            );
+            return;
+          }
           sendJson(
             response,
-            404,
-            { error: 'Clan data has not been seeded' },
+            200,
+            { ...demoData, viewer: viewerSummary(viewer) },
             requestOrigin,
           );
           return;
         }
-        sendJson(response, 200, data, requestOrigin);
+        const clan = selectClan(viewer, url.searchParams.get('clan'));
+        if (!clan) {
+          if (viewer.role !== 'root') {
+            throw httpError(
+              403,
+              'NO_CLAN_ACCESS',
+              'This account has no clan access yet',
+            );
+          }
+          sendJson(
+            response,
+            200,
+            {
+              members: [],
+              events: [],
+              locations: [],
+              clan: null,
+              clans: [],
+              viewer: viewerSummary(viewer),
+            },
+            requestOrigin,
+          );
+          return;
+        }
+        const data = await getClanData(database, clan.id);
+        sendJson(
+          response,
+          200,
+          {
+            ...data,
+            clan,
+            clans: viewer.clans,
+            viewer: viewerSummary(viewer),
+          },
+          requestOrigin,
+        );
         return;
       }
 

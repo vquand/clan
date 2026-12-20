@@ -31,3 +31,14 @@ export function writeCachedClanData(
     return false;
   }
 }
+
+/** Signing out removes the offline copy, so the device shows no records until the next sign-in. */
+export function clearCachedClanData(
+  storage: StringStorage | null = getBrowserStorage(),
+) {
+  try {
+    storage?.removeItem?.(CLAN_DATA_CACHE_KEY);
+  } catch {
+    // Storage that refuses access holds nothing to clear.
+  }
+}

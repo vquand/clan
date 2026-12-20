@@ -3,28 +3,49 @@
 import { CalendarPlus, Check, Link2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
-import { buttonVariants, Button } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { type Locale, translate } from '@/lib/i18n';
-import { cn } from '@/lib/utils';
 
 type FeedState =
   | { status: 'loading' }
   | { status: 'error' }
-  | { status: 'ready'; httpsUrl: string; webcalUrl: string };
+  | {
+      status: 'ready';
+      /** The clan the link belongs to. */
+      clanId: string | null;
+      httpsUrl: string;
+      webcalUrl: string;
+    };
 
 export function CalendarSubscribe({
   locale,
+  clanId,
   calendarName,
 }: {
   locale: Locale;
+  clanId?: string | null;
   calendarName?: string;
 }) {
-  const [feed, setFeed] = useState<FeedState>({ status: 'loading' });
+  const [loadedFeed, setFeed] = useState<FeedState>({ status: 'loading' });
+  // After a clan switch the previous clan's link stays in state until the new one loads.
+  const feed: FeedState =
+    loadedFeed.status === 'ready' && loadedFeed.clanId !== (clanId ?? null)
+      ? { status: 'loading' }
+      : loadedFeed;
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch('/api/calendar/link', {
+    const linkPath = clanId
+      ? `/api/calendar/link?clan=${encodeURIComponent(clanId)}`
+      : '/api/calendar/link';
+    fetch(linkPath, {
       credentials: 'include',
       headers: { Accept: 'application/json' },
       signal: controller.signal,
@@ -44,6 +65,7 @@ export function CalendarSubscribe({
         const rest = `${window.location.host}${path}?${query.toString()}`;
         setFeed({
           status: 'ready',
+          clanId: clanId ?? null,
           httpsUrl: `${window.location.protocol}//${rest}`,
           // iOS and macOS open webcal:// links in the Calendar subscription sheet.
           webcalUrl: `webcal://${rest}`,
@@ -55,7 +77,7 @@ export function CalendarSubscribe({
         setFeed({ status: 'error' });
       });
     return () => controller.abort();
-  }, [locale, calendarName]);
+  }, [locale, calendarName, clanId]);
 
   async function copyLink() {
     if (feed.status !== 'ready') return;
@@ -68,28 +90,36 @@ export function CalendarSubscribe({
     }
   }
 
+  const ready = feed.status === 'ready';
   return (
-    <div className="calendar-subscribe">
-      <p>{translate(locale, 'calendarSubscribeHint')}</p>
-      <div className="calendar-subscribe__actions">
-        {feed.status === 'ready' ? (
-          <a
-            className={cn(buttonVariants({ variant: 'default' }))}
-            href={feed.webcalUrl}
-          >
-            <CalendarPlus aria-hidden="true" />
-            {translate(locale, 'calendarSubscribe')}
-          </a>
-        ) : (
-          <Button type="button" disabled>
-            <CalendarPlus aria-hidden="true" />
-            {translate(locale, 'calendarSubscribe')}
-          </Button>
-        )}
-        <Button
-          type="button"
-          variant="outline"
-          disabled={feed.status !== 'ready'}
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            aria-label={translate(locale, 'calendarSubscribeMenu')}
+          />
+        }
+      >
+        <CalendarPlus aria-hidden="true" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem
+          disabled={!ready}
+          render={(props) => (
+            <a {...props} href={ready ? feed.webcalUrl : undefined}>
+              {props.children}
+            </a>
+          )}
+        >
+          <CalendarPlus aria-hidden="true" />
+          {translate(locale, 'calendarSubscribe')}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          disabled={!ready}
+          closeOnClick={false}
           onClick={() => void copyLink()}
         >
           {copied ? <Check aria-hidden="true" /> : <Link2 aria-hidden="true" />}
@@ -97,13 +127,13 @@ export function CalendarSubscribe({
             locale,
             copied ? 'calendarSubscribeCopied' : 'calendarSubscribeCopy',
           )}
-        </Button>
-      </div>
-      {feed.status === 'error' && (
-        <output className="calendar-subscribe__error">
-          {translate(locale, 'calendarSubscribeError')}
-        </output>
-      )}
-    </div>
+        </DropdownMenuItem>
+        {feed.status === 'error' && (
+          <output className="calendar-subscribe__error">
+            {translate(locale, 'calendarSubscribeError')}
+          </output>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

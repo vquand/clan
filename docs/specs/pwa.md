@@ -83,8 +83,11 @@ root manifest and service-worker paths.
 - Existing unit, lint, build, and archive browser tests must remain green.
 
 The service worker uses cache-first behavior for same-origin static assets and a
-stale-while-revalidate navigation strategy: an existing shell is returned
-immediately while the latest HTML is refreshed in the background. The first
+network-first navigation strategy: every page path (`/`, `/clan/<id>`,
+`/root/...`) is the same app page, so the latest HTML response is saved under
+`/` and only an HTML response may replace it. A cached page names the asset
+files of an older deploy, so it is used only when the network fails or takes
+longer than 1.5 seconds; a late network reply still replaces the saved page. The first
 visit still waits for the network, and an offline visit falls back to the
 cached shell. API requests and non-GET mutations remain network-only, so stale
 or private clan data is not silently cached.
