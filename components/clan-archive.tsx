@@ -359,8 +359,9 @@ const READING_SIZE_OPTIONS = [
 ] as const;
 
 /**
- * A compact "Label: [value]" control. The visible face is decorative; a
- * transparent native <select> covers it, so tapping opens the system picker
+ * A compact [value] control with a screen-reader label. The visible face is
+ * decorative; a transparent native <select> covers it, so tapping opens the
+ * system picker
  * (the scrolling wheel on iOS).
  */
 function PreferencePicker({
