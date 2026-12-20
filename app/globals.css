@@ -2812,3 +2812,131 @@ html.dark[data-platform='iphone'] .main-nav [data-active] {
   height: 1rem;
   accent-color: var(--primary);
 }
+
+/* Root space: full-page management with data grids. */
+.root-space {
+  display: grid;
+  align-content: start;
+  gap: 1.25rem;
+  width: min(100% - 1.25rem, 1180px);
+  margin: 0 auto;
+  padding: 1.5rem 0 3rem;
+}
+.root-space__header {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+.root-space__header h1 {
+  margin: 0.15rem 0 0.25rem;
+}
+.root-space__header p {
+  margin: 0;
+  color: var(--muted-foreground);
+}
+.root-space__header .eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--primary);
+  font-size: 0.75rem;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.root-space__header .eyebrow svg {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+.root-space__tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.root-space__locale .admin-select {
+  width: auto;
+}
+.root-space__tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.root-panel {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+}
+.root-panel__bar {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.root-panel__bar h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+.root-panel__filters {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.root-panel__field {
+  display: grid;
+  gap: 0.2rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.root-panel__count {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.8rem;
+}
+.root-grid th {
+  white-space: nowrap;
+}
+.root-grid td {
+  vertical-align: middle;
+}
+.root-grid__num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.root-grid__actions {
+  text-align: right;
+}
+.root-grid__actions .root-list__actions {
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+}
+.root-grid__name {
+  display: grid;
+  gap: 0.1rem;
+}
+.root-grid__name small {
+  color: var(--muted-foreground);
+  white-space: normal;
+}
+.root-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+.root-chip {
+  padding: 0.1rem 0.5rem;
+  color: var(--primary);
+  background: var(--muted);
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 650;
+}

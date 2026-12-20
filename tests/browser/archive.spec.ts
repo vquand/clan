@@ -4,8 +4,33 @@ import { clanEvents } from '../../data/events';
 import { members } from '../../data/members';
 import type { AdminData } from '../../lib/admin-contract';
 
+const rootClan = {
+  id: 'clan-1',
+  name: 'Đỗ Văn',
+  memberCount: 3,
+  eventCount: 0,
+  accountCount: 0,
+};
+
+/** Mocks the root space lists; root lands there after signing in. */
+async function serveRootSpace(page: Page) {
+  await page.route('**/api/admin/clans', async (route) => {
+    await route.fulfill({ json: [rootClan] });
+  });
+  await page.route('**/api/admin/accounts', async (route) => {
+    await route.fulfill({ json: [] });
+  });
+}
+
+async function openArchiveFromRootSpace(page: Page) {
+  await expect(
+    page.getByRole('heading', { name: 'Không gian root' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Xem gia phả' }).click();
+}
+
 async function serveSampleData(page: Page) {
-  await page.route('**/api/clan', async (route) => {
+  await page.route('**/api/clan*', async (route) => {
     await route.fulfill({ json: { members, events: clanEvents } });
   });
   await page.route('**/api/admin/session', async (route) => {
@@ -201,9 +226,12 @@ test('unlocks the archive with one shared family password', async ({
   await expect(page.getByRole('heading', { name: 'Họ Đỗ Văn' })).toBeVisible();
 });
 
-test('admin can sign in from the shared access screen', async ({ page }) => {
+test('root signs in from the shared access screen and lands in the root space', async ({
+  page,
+}) => {
   let authenticated = false;
-  await page.route('**/api/clan', async (route) => {
+  await serveRootSpace(page);
+  await page.route('**/api/clan*', async (route) => {
     if (!authenticated) {
       await route.fulfill({
         status: 401,
@@ -252,6 +280,7 @@ test('admin can sign in from the shared access screen', async ({ page }) => {
   await page.getByLabel('Mật khẩu quản trị').fill('admin-password');
   await page.getByRole('button', { name: 'Đăng nhập' }).click();
 
+  await openArchiveFromRootSpace(page);
   await expect(page.getByRole('heading', { name: 'Họ Đỗ Văn' })).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Địa điểm' })).toBeVisible();
 });
@@ -885,11 +914,12 @@ test('admin access stays minimal at the bottom of the archive', async ({
   });
 });
 
-test('admin sign-in keeps management controls in the main archive', async ({
+test('root sign-in from the archive footer opens the root space, and the archive keeps event tools', async ({
   page,
 }) => {
   let authenticated = false;
   await serveSampleData(page);
+  await serveRootSpace(page);
   await page.route('**/api/admin/session', async (route) => {
     await route.fulfill({ json: { authenticated } });
   });
@@ -923,6 +953,7 @@ test('admin sign-in keeps management controls in the main archive', async ({
   await page.getByLabel('Mật khẩu').fill('secret');
   await page.getByRole('button', { name: 'Quản trị' }).click();
 
+  await openArchiveFromRootSpace(page);
   await expect(page.getByRole('tab', { name: 'Địa điểm' })).toBeVisible();
   await expect(
     page.getByText('Đang ở chế độ quản trị', { exact: true }),
@@ -935,9 +966,10 @@ test('admin sign-in keeps management controls in the main archive', async ({
   await expect(page.getByRole('tab', { name: 'Địa điểm' })).toHaveCount(0);
 });
 
-test('admin can edit members and manage events and locations from the main tabs', async ({
+test('root edits members in the root space table and manages events and locations in the archive', async ({
   page,
 }) => {
+  await serveRootSpace(page);
   let data: AdminData = {
     members: members.map((member) => ({
       ...member,
@@ -955,22 +987,35 @@ test('admin can edit members and manage events and locations from the main tabs'
   };
   let createdCalendar = '';
 
-  await page.route('**/api/clan', async (route) => {
+  await page.route('**/api/clan*', async (route) => {
     await route.fulfill({ json: data });
   });
   await page.route('**/api/admin/session', async (route) => {
     await route.fulfill({ json: { authenticated: true } });
   });
-  await page.route('**/api/admin/data', async (route) => {
+  await page.route(/\/api\/admin\/data(\?|$)/, async (route) => {
     await route.fulfill({ json: data });
   });
   await page.route('**/api/admin/members/*', async (route) => {
     const body = route.request().postDataJSON() as Record<string, unknown>;
-    const id = route.request().url().split('/').at(-1);
+    const id = new URL(route.request().url()).pathname.split('/').at(-1);
     data = {
       ...data,
+      // Keep the stored record valid, as the real API returns normalized members.
       members: data.members.map((member) =>
-        member.id === id ? { ...member, ...body } : member,
+        member.id === id
+          ? {
+              ...member,
+              fullName:
+                typeof body.fullName === 'string'
+                  ? body.fullName
+                  : member.fullName,
+              siblingOrder:
+                typeof body.siblingOrder === 'number'
+                  ? body.siblingOrder
+                  : member.siblingOrder,
+            }
+          : member,
       ),
     };
     await route.fulfill({
@@ -998,41 +1043,19 @@ test('admin can edit members and manage events and locations from the main tabs'
   });
 
   await page.goto('/');
-  await page.getByRole('tab', { name: 'Thành viên' }).click();
-  await page.getByLabel('Xem anh chị em của').selectOption('chi');
-  await expect(page.locator('.member-card-admin')).toHaveCount(3);
-  await expect(page.locator('.member-card-admin').nth(0)).toContainText(
-    'Nguyễn Thị Chi',
-  );
-  await expect(page.locator('#member-order-chi')).toHaveValue('1');
-  await page.locator('#member-order-chi').fill('2');
-  await page.locator('#member-order-chi').press('Enter');
-  await expect(page.locator('#member-order-chi')).toHaveValue('2');
-
-  const chiCard = page
-    .locator('.member-card-admin')
-    .filter({ hasText: 'Nguyễn Thị Chi' });
   await expect(
-    chiCard.getByRole('button', { name: 'Sửa thành viên' }),
-  ).toHaveCount(0);
-  await expect(
-    chiCard.getByRole('button', { name: 'Xóa thành viên' }),
-  ).toHaveCount(0);
-  await chiCard.locator('.member-card').click();
-  const chiDetail = page.getByRole('dialog').filter({
-    hasText: 'Nguyễn Thị Chi',
-  });
-  await expect(
-    chiDetail.getByRole('button', { name: 'Sửa thành viên' }),
+    page.getByRole('heading', { name: 'Không gian root' }),
   ).toBeVisible();
-  await expect(
-    chiDetail.getByRole('button', { name: 'Xóa thành viên' }),
-  ).toBeVisible();
-  await chiDetail.getByRole('button', { name: 'Sửa thành viên' }).click();
-  await expect(page.locator('.member-sheet #member-full-name')).toBeVisible();
-  await expect(page.locator('.admin-dialog')).toHaveCount(0);
+  await page
+    .getByRole('navigation')
+    .getByRole('button', { name: 'Thành viên' })
+    .click();
+  const chiRow = page.getByRole('row', { name: /^Nguyễn Thị Chi/ });
+  await expect(chiRow).toBeVisible();
+  await chiRow.getByRole('button', { name: 'Sửa thành viên' }).click();
+  await expect(page.locator('.admin-dialog #member-full-name')).toBeVisible();
   const memberControls = page.locator(
-    '.member-sheet .admin-form .admin-field > [data-slot="input"]:not([type="file"]), .member-sheet .admin-form .admin-field > .admin-select',
+    '.admin-dialog .admin-form .admin-field > [data-slot="input"]:not([type="file"]), .admin-dialog .admin-form .admin-field > .admin-select',
   );
   const controlMetrics = await memberControls.evaluateAll((elements) =>
     elements.map((element) => {
@@ -1040,7 +1063,8 @@ test('admin can edit members and manage events and locations from the main tabs'
       return {
         height: style.height,
         width: style.width,
-        fieldWidth: element.parentElement?.getBoundingClientRect().width ?? 0,
+        // clientWidth ignores the dialog's opening scale animation.
+        fieldWidth: element.parentElement?.clientWidth ?? 0,
         backgroundColor: style.backgroundColor,
       };
     }),
@@ -1058,7 +1082,7 @@ test('admin can edit members and manage events and locations from the main tabs'
     new Set(controlMetrics.map((metric) => metric.backgroundColor)).size,
   ).toBe(1);
   const disabledBackgrounds = await page
-    .locator('.member-sheet .admin-form')
+    .locator('.admin-dialog .admin-form')
     .evaluate((form) => {
       const input = document.createElement('input');
       input.setAttribute('data-slot', 'input');
@@ -1098,10 +1122,39 @@ test('admin can edit members and manage events and locations from the main tabs'
   ).toBeVisible();
   await page.locator('#member-full-name').fill('Nguyễn Thị Chi (đã sửa)');
   await page.getByRole('button', { name: 'Save member' }).click();
-  await expect(page.locator('.member-sheet #member-full-name')).toBeHidden();
-  await expect(page.locator('.member-sheet')).toContainText(
-    'Nguyễn Thị Chi (đã sửa)',
-  );
+  await expect(page.locator('.admin-dialog')).toHaveCount(0);
+  await expect(
+    page.getByRole('row', { name: /^Nguyễn Thị Chi \(đã sửa\)/ }),
+  ).toBeVisible();
+
+  // The archive keeps sibling ordering, events and locations for root, but not member CRUD.
+  await page
+    .getByRole('navigation')
+    .getByRole('button', { name: 'Dòng họ' })
+    .click();
+  await page.getByRole('button', { name: 'Xem gia phả' }).click();
+  await page.getByRole('tab', { name: 'Thành viên' }).click();
+  await expect(
+    page.getByRole('button', { name: 'Thêm thành viên' }),
+  ).toHaveCount(0);
+  await page.getByLabel('Xem anh chị em của').selectOption('chi');
+  await expect(page.locator('.member-card-admin')).toHaveCount(3);
+  await expect(page.locator('#member-order-chi')).toHaveValue('1');
+  await page.locator('#member-order-chi').fill('2');
+  await page.locator('#member-order-chi').press('Enter');
+  await expect(page.locator('#member-order-chi')).toHaveValue('2');
+  await page
+    .locator('.member-card-admin')
+    .filter({ hasText: 'Nguyễn Thị Chi' })
+    .locator('.member-card')
+    .click();
+  const chiDetail = page.getByRole('dialog').filter({
+    hasText: 'Nguyễn Thị Chi',
+  });
+  await expect(chiDetail).toBeVisible();
+  await expect(
+    chiDetail.getByRole('button', { name: 'Sửa thành viên' }),
+  ).toHaveCount(0);
   await page.getByRole('button', { name: 'Close' }).click();
 
   await page.getByRole('tab', { name: 'Lịch họ' }).click();
@@ -1183,7 +1236,8 @@ test('admin can drag sibling order in the main tree and save it', async ({
   };
   let lastOrder: string[] = [];
 
-  await page.route('**/api/clan', async (route) => {
+  await serveRootSpace(page);
+  await page.route('**/api/clan*', async (route) => {
     await route.fulfill({ json: data });
   });
   await page.route('**/api/admin/session', async (route) => {
@@ -1208,6 +1262,7 @@ test('admin can drag sibling order in the main tree and save it', async ({
   });
 
   await page.goto('/');
+  await openArchiveFromRootSpace(page);
   await page.getByRole('tab', { name: 'Gia phả' }).click();
   await expect(
     page

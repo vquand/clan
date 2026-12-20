@@ -6,7 +6,8 @@ import { useEffect, useState } from 'react';
 import { ClanArchive } from '@/components/clan-archive';
 import { GuestAccessGate } from '@/components/guest-access-gate';
 import { Button } from '@/components/ui/button';
-import { loginAdmin } from '@/lib/admin-api';
+import { RootSpace } from '@/components/admin/root-space';
+import { getAdminSession, loginAdmin, logoutAdmin } from '@/lib/admin-api';
 import {
   ClanApiError,
   fetchClanData,
@@ -25,6 +26,7 @@ import {
 type LoadState =
   | { status: 'loading' }
   | { status: 'locked'; notice?: 'noClanAccess' }
+  | { status: 'root' }
   | { status: 'ready'; data: ClanData; isSample: boolean }
   | { status: 'error' };
 
@@ -89,6 +91,14 @@ export function ClanDataLoader({
     setAttempt((value) => value + 1);
   }
   const [attempt, setAttempt] = useState(0);
+  // Root sees the root space; 'archive' means root opened one clan's archive.
+  const [view, setView] = useState<'root-space' | 'archive'>('root-space');
+
+  function openRootSpace() {
+    setView('root-space');
+    setState({ status: 'loading' });
+    setAttempt((value) => value + 1);
+  }
   const [state, setState] = useState<LoadState>(() =>
     endpoint
       ? { status: 'loading' }
@@ -102,12 +112,26 @@ export function ClanDataLoader({
 
     const controller = new AbortController();
     const selectedClanId = readSelectedClanId();
-    fetchClanData(
-      getClanApiEndpoint(remoteDataEnabled, selectedClanId) ?? endpoint,
-      fetch,
-      controller.signal,
-    )
+    // Root lands in the root space unless it chose to open a clan's archive.
+    const rootSession =
+      view === 'root-space'
+        ? getAdminSession().catch(() => ({ authenticated: false }))
+        : Promise.resolve({ authenticated: false });
+    rootSession
+      .then((session) => {
+        if (controller.signal.aborted) return null;
+        if (session.authenticated) {
+          setState({ status: 'root' });
+          return null;
+        }
+        return fetchClanData(
+          getClanApiEndpoint(remoteDataEnabled, selectedClanId) ?? endpoint,
+          fetch,
+          controller.signal,
+        );
+      })
       .then((data) => {
+        if (!data) return;
         writeCachedClanData(data);
         setState({ status: 'ready', data, isSample: false });
       })
@@ -143,7 +167,7 @@ export function ClanDataLoader({
       });
 
     return () => controller.abort();
-  }, [attempt, endpoint, remoteDataEnabled]);
+  }, [attempt, endpoint, remoteDataEnabled, view]);
 
   if (state.status === 'locked') {
     return (
@@ -157,6 +181,24 @@ export function ClanDataLoader({
         }}
         onAdminUnlock={async (username, password) => {
           await loginAdmin(username, password);
+          openRootSpace();
+        }}
+      />
+    );
+  }
+
+  if (state.status === 'root') {
+    return (
+      <RootSpace
+        initialClanId={readSelectedClanId()}
+        onOpenArchive={(clanId) => {
+          writeSelectedClanId(clanId);
+          setView('archive');
+          setState({ status: 'loading' });
+          setAttempt((value) => value + 1);
+        }}
+        onSignOut={async () => {
+          await logoutAdmin();
           setState({ status: 'loading' });
           setAttempt((value) => value + 1);
         }}
@@ -197,6 +239,7 @@ export function ClanDataLoader({
         writeSelectedClanId(null);
         setState({ status: 'locked' });
       }}
+      onOpenRootSpace={openRootSpace}
     />
   );
 }

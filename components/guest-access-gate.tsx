@@ -97,7 +97,7 @@ export function GuestAccessGate({
             : 'Gia phả dòng họ'}
         </h1>
         {mode === 'admin' && (
-          <p className="guest-access__mode-label">Đăng nhập quản trị</p>
+          <p className="guest-access__mode-label">Đăng nhập root</p>
         )}
         {notice === 'noClanAccess' && mode === 'guest' && !error && (
           <p className="guest-access__error">
@@ -200,7 +200,7 @@ export function GuestAccessGate({
         disabled={pending}
       >
         <ShieldCheck aria-hidden="true" />
-        {mode === 'guest' ? 'Quản trị' : 'Quay lại mật khẩu gia đình'}
+        {mode === 'guest' ? 'Quản trị root' : 'Quay lại mật khẩu gia đình'}
       </Button>
     </main>
   );

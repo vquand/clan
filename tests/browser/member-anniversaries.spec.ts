@@ -58,25 +58,58 @@ test('member lunar anniversary appears in the calendar and reminders without a m
   expect(errors).toEqual([]);
 });
 
-test('admin edits an automatic anniversary through its member record', async ({
+test('root edits an automatic anniversary through the member record in the root space', async ({
   page,
 }) => {
   await page.route('**/api/admin/session', (route) =>
     route.fulfill({ json: { authenticated: true } }),
   );
-  await page.route('**/api/admin/data', (route) =>
+  await page.route('**/api/admin/clans', (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: 'clan-1',
+          name: 'Đỗ Văn',
+          memberCount: 1,
+          eventCount: 0,
+          accountCount: 0,
+        },
+      ],
+    }),
+  );
+  await page.route('**/api/admin/accounts', (route) =>
+    route.fulfill({ json: [] }),
+  );
+  await page.route(/\/api\/admin\/data(\?|$)/, (route) =>
     route.fulfill({ json: { members: [ancestor], events: [], locations: [] } }),
   );
   await page.goto('/');
-  await expect(page.getByText('Đang ở chế độ quản trị')).toBeVisible();
-  await page.getByRole('button', { name: 'Xem tất cả ngày' }).click();
-  const actions = page.locator('.event-card-admin__actions');
-  await expect(
-    actions.getByRole('button', { name: 'Xóa sự kiện' }),
-  ).toHaveCount(0);
-  await actions.getByRole('button', { name: 'Sửa thành viên' }).click();
+  await page
+    .getByRole('navigation')
+    .getByRole('button', { name: 'Thành viên' })
+    .click();
+  await page
+    .getByRole('row')
+    .filter({ hasText: ancestor.fullName })
+    .getByRole('button', { name: 'Sửa thành viên' })
+    .click();
   await expect(page.getByRole('dialog')).toContainText(ancestor.fullName);
   await expect(
     page.getByRole('dialog').getByLabel('Lunar anniversary day'),
   ).toHaveValue('15');
+
+  // In the archive, automatic anniversaries have no edit or delete actions.
+  await page.getByRole('button', { name: 'Close' }).click();
+  await page.route('**/api/clan*', (route) =>
+    route.fulfill({ json: { members: [ancestor], events: [] } }),
+  );
+  await page
+    .getByRole('navigation')
+    .getByRole('button', { name: 'Dòng họ' })
+    .click();
+  await page.getByRole('button', { name: 'Xem gia phả' }).click();
+  await expect(page.getByText('Đang ở chế độ quản trị')).toBeVisible();
+  await page.getByRole('button', { name: 'Xem tất cả ngày' }).click();
+  const actions = page.locator('.event-card-admin__actions');
+  await expect(actions.getByRole('button')).toHaveCount(0);
 });
