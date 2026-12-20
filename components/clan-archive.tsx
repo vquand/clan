@@ -384,7 +384,6 @@ function PreferencePicker({
       <span className="preference-picker__control">
         <span className="preference-picker__face" aria-hidden="true">
           {face}
-          <ChevronDown aria-hidden="true" />
         </span>
         <select
           className="preference-picker__select"
