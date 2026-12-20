@@ -260,10 +260,15 @@ export function ClanDataLoader({
         // must not silently show private records after a server-side failure.
         const cachedData =
           error instanceof TypeError ? readCachedClanData() : null;
-        if (cachedData && !clanId && (cachedData.clans?.length ?? 0) > 1) {
+        if (
+          cachedData &&
+          !clanId &&
+          cachedData.clans &&
+          cachedData.clans.length !== 1
+        ) {
           setState({
             status: 'list',
-            clans: cachedData.clans ?? [],
+            clans: cachedData.clans,
             viewer: cachedData.viewer,
           });
           return;
