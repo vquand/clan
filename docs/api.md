@@ -141,6 +141,21 @@ Errors you may get on writes:
 - `404 NOT_FOUND`.
 - `409 CLAN_HEAD_CONFLICT`.
 
+## MCP server
+
+With `MCP_RESOURCE` and `OAUTH_KV` set, `/mcp` is a Streamable HTTP MCP endpoint with OAuth sign-in. The [README](../README.md#ai-agents-mcp) lists the tools, the OAuth flow and how to turn it on. Tool arguments use the member and event fields on this page, with `clanId`, `memberId` and `eventId` alongside. A tool error returns the same `{ "error": { "code", "message", "details" } }` body as HTTP, as the tool's text result with `isError: true`.
+
+| Path | Does |
+|---|---|
+| `/mcp` | The MCP endpoint. Needs `Authorization: Bearer` with an OAuth access token or the root API key. |
+| `/.well-known/oauth-protected-resource/mcp` | RFC 9728 resource metadata. |
+| `/.well-known/oauth-authorization-server` | RFC 8414 authorization server metadata. |
+| `/oauth/register` | Dynamic client registration. |
+| `/authorize` | The sign-in and consent page. |
+| `/oauth/token` | Token and refresh endpoint (PKCE required). |
+
+Without MCP set up, these paths return `404 MCP_NOT_CONFIGURED`.
+
 ## Browser and admin API (cookies)
 
 The web app uses these endpoints with HttpOnly cookies. Agents should use the agent API above.
@@ -178,6 +193,8 @@ Clan-scoped routes take `?clan=<id>`. Without it, they use the first clan.
 | GET / POST | `/api/admin/accounts` | Password-only reader accounts: `{ name, password, clanIds }`. |
 | PATCH / DELETE | `/api/admin/accounts/<id>` | A new password signs the account out on every device. |
 | GET / POST / DELETE | `/api/admin/api-key` | The root API key. `GET` returns `{ createdAt }`, which is `null` when there is no key. `POST` makes a new key, replacing the old one, and returns it once in `key`. `DELETE` revokes it. |
+| GET | `/api/admin/agents` | AI agents connected through MCP: `{ enabled, endpoint, agents }`. Each agent has `id`, `userId` (`root` or an account ID), `userRole`, `userName`, `clientId`, `clientName`, `clientDomain`, `redirectHost`, `scope`, `createdAt` and `expiresAt`. `enabled` is `false` until MCP is set up. |
+| DELETE | `/api/admin/agents/<id>?user=<userId>` | Disconnects one agent. Its tokens are deleted from KV and stop working within about a minute. |
 | POST / PATCH / DELETE | `/api/admin/members[/<id>]?clan=<id>` | Same member fields as the agent API. |
 | POST | `/api/admin/shared-members?clan=<id>` | `{ memberId, clanRelation }`. Adds a person from another clan; see *People in more than one clan*. |
 | POST | `/api/admin/siblings/reorder?clan=<id>` | `{ memberIds }`, oldest first. The IDs must be one complete sibling group. |

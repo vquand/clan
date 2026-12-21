@@ -10,6 +10,7 @@ import {
   Landmark,
   LogOut,
   Pencil,
+  PlugZap,
   Plus,
   Trash2,
   UsersRound,
@@ -43,14 +44,18 @@ import {
   deleteRootAccount,
   deleteRootApiKey,
   deleteRootClan,
+  disconnectRootAgent,
   listRootAccounts,
   getRootApiKey,
+  listRootAgents,
   listRootClans,
   updateRootClan,
   updateRootAccount,
 } from '@/lib/admin-api';
 import type {
   RootAccount,
+  RootAgent,
+  RootAgentList,
   RootApiKeyStatus,
   RootClan,
 } from '@/lib/admin-contract';
@@ -64,6 +69,16 @@ import { useDocumentHead } from '@/hooks/use-document-head';
 import { compressAvatarImage } from '@/lib/avatar-image';
 import { fuzzyMatch } from '@/lib/utils';
 import { LANGUAGE_NAMES, LOCALES, type Locale, translate } from '@/lib/i18n';
+
+const NO_AGENTS: RootAgentList = { enabled: false, endpoint: null, agents: [] };
+
+/** The agents list fails alone, so a KV outage does not lock root out of the other tabs. */
+function loadAgents() {
+  return listRootAgents().then(
+    (list) => ({ list, error: null as unknown }),
+    (error: unknown) => ({ list: NO_AGENTS, error }),
+  );
+}
 
 function ClanCheckboxes({
   idPrefix,
@@ -247,6 +262,8 @@ export function RootSpace({
   const [clans, setClans] = useState<RootClan[]>([]);
   const [accounts, setAccounts] = useState<RootAccount[]>([]);
   const [apiKey, setApiKey] = useState<RootApiKeyStatus>({ createdAt: null });
+  const [agentsError, setAgentsError] = useState<unknown>(null);
+  const [agents, setAgents] = useState<RootAgentList>(NO_AGENTS);
   /** A key just made: shown once in a dialog. */
   const [newKey, setNewKey] = useState<{ key: string; copied: boolean } | null>(
     null,
@@ -272,12 +289,19 @@ export function RootSpace({
 
   useEffect(() => {
     let active = true;
-    Promise.all([listRootClans(), listRootAccounts(), getRootApiKey()])
-      .then(([nextClans, nextAccounts, nextKey]) => {
+    Promise.all([
+      listRootClans(),
+      listRootAccounts(),
+      getRootApiKey(),
+      loadAgents(),
+    ])
+      .then(([nextClans, nextAccounts, nextKey, nextAgents]) => {
         if (!active) return;
         setClans(nextClans);
         setAccounts(nextAccounts);
         setApiKey(nextKey);
+        setAgents(nextAgents.list);
+        setAgentsError(nextAgents.error);
         setLoaded(true);
       })
       .catch((caught: unknown) => {
@@ -289,14 +313,17 @@ export function RootSpace({
   }, []);
 
   async function refresh() {
-    const [nextClans, nextAccounts, nextKey] = await Promise.all([
+    const [nextClans, nextAccounts, nextKey, nextAgents] = await Promise.all([
       listRootClans(),
       listRootAccounts(),
       getRootApiKey(),
+      loadAgents(),
     ]);
     setClans(nextClans);
     setAccounts(nextAccounts);
     setApiKey(nextKey);
+    setAgents(nextAgents.list);
+    setAgentsError(nextAgents.error);
   }
 
   async function run(action: () => Promise<unknown>) {
@@ -367,6 +394,18 @@ export function RootSpace({
     void run(() => deleteRootApiKey());
   }
 
+  function disconnectAgent(agent: RootAgent) {
+    if (
+      !window.confirm(
+        translate(locale, 'rootDisconnectAgentConfirm', {
+          name: agent.clientName,
+        }),
+      )
+    )
+      return;
+    void run(() => disconnectRootAgent(agent.id, agent.userId));
+  }
+
   const clanName = (id: string) =>
     clans.find((clan) => clan.id === id)?.name ?? id;
   const visibleClans = clans.filter((clan) => fuzzyMatch(clan.name, clanQuery));
@@ -379,6 +418,7 @@ export function RootSpace({
       icon: KeyRound,
     },
     { value: 'keys', label: translate(locale, 'rootKeys'), icon: Bot },
+    { value: 'agents', label: translate(locale, 'rootAgents'), icon: PlugZap },
   ];
 
   useDocumentHead(translate(locale, 'rootSpaceTitle'));
@@ -801,6 +841,97 @@ export function RootSpace({
                   })
                 : translate(locale, 'rootNoKeys')}
             </p>
+          )}
+        </section>
+      )}
+
+      {tab === 'agents' && (
+        <section className="root-panel" aria-labelledby="root-agents-heading">
+          <div className="root-panel__bar">
+            <h2 id="root-agents-heading">{translate(locale, 'rootAgents')}</h2>
+          </div>
+          {agentsError !== null && (
+            <p className="admin-error" role="alert">
+              {adminErrorMessage(agentsError, locale)}
+            </p>
+          )}
+          {loaded && agentsError === null && (
+            <p>
+              {agents.enabled
+                ? translate(locale, 'rootAgentsIntro', {
+                    endpoint: agents.endpoint ?? '',
+                  })
+                : translate(locale, 'rootAgentsOff')}
+            </p>
+          )}
+          {agents.enabled && (
+            <Table className="root-grid">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{translate(locale, 'rootAgentName')}</TableHead>
+                  <TableHead>{translate(locale, 'rootAgentUser')}</TableHead>
+                  <TableHead>{translate(locale, 'rootAgentAccess')}</TableHead>
+                  <TableHead>
+                    {translate(locale, 'rootAgentConnected')}
+                  </TableHead>
+                  <TableHead className="root-grid__actions">
+                    {translate(locale, 'colActions')}
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {agents.agents.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={5}>
+                      {translate(locale, 'rootNoAgents')}
+                    </TableCell>
+                  </TableRow>
+                )}
+                {agents.agents.map((agent) => (
+                  <TableRow key={`${agent.userId}:${agent.id}`}>
+                    <TableCell>
+                      <strong>{agent.clientName}</strong>
+                      {(agent.clientDomain ?? agent.redirectHost) && (
+                        <>
+                          <br />
+                          <small>
+                            {agent.clientDomain ??
+                              translate(locale, 'rootAgentSentTo', {
+                                host: agent.redirectHost ?? '',
+                              })}
+                          </small>
+                        </>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      {agent.userRole === 'root' ? 'root' : agent.userName}
+                    </TableCell>
+                    <TableCell>
+                      {translate(
+                        locale,
+                        agent.scope.includes('clan:write')
+                          ? 'rootAgentWrite'
+                          : 'rootAgentRead',
+                      )}
+                    </TableCell>
+                    <TableCell>{agent.createdAt.slice(0, 10)}</TableCell>
+                    <TableCell className="root-grid__actions">
+                      <div className="root-list__actions">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="destructive"
+                          disabled={pending}
+                          onClick={() => disconnectAgent(agent)}
+                        >
+                          {translate(locale, 'rootDisconnectAgent')}
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           )}
         </section>
       )}

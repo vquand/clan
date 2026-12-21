@@ -4,7 +4,7 @@
   "name": "dovan",
   "main": "server/worker.mjs",
   "compatibility_date": "2026-11-18",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "workers_dev": true,
   "preview_urls": false,
   "assets": {
@@ -12,7 +12,18 @@
     "binding": "ASSETS",
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page",
-    "run_worker_first": ["/api/*", "/health", "/root", "/root/*", "/clan/*"],
+    "run_worker_first": [
+      "/api/*",
+      "/health",
+      "/root",
+      "/root/*",
+      "/clan/*",
+      "/mcp",
+      "/mcp/*",
+      "/authorize",
+      "/oauth/*",
+      "/.well-known/oauth-*",
+    ],
   },
   "d1_databases": [
     {
@@ -22,5 +33,7 @@
       "migrations_dir": "db/d1-migrations",
     },
   ],
+  // MCP sign-in grants and tokens. Wrangler creates the namespace on the first deploy.
+  "kv_namespaces": [{ "binding": "OAUTH_KV" }],
   "observability": { "enabled": true },
 }

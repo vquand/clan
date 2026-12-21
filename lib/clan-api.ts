@@ -93,7 +93,7 @@ export async function logoutGuest(fetcher: typeof fetch = fetch) {
   if (!response.ok) throw await apiError(response);
 }
 
-export const ROOT_TABS = ['clans', 'accounts', 'keys'] as const;
+export const ROOT_TABS = ['clans', 'accounts', 'keys', 'agents'] as const;
 export type RootTab = (typeof ROOT_TABS)[number];
 /** What the root space shows: a tab, or one clan's editor. */
 export type RootView = { tab: RootTab } | { tab: 'clan'; clanId: string };

@@ -45,6 +45,7 @@ import {
   validateParentGraph,
 } from './admin-validation.mjs';
 import { assembleClanData } from './clan-data.mjs';
+import { listConnectedAgents, ROOT_GRANT_USER } from './mcp-access.mjs';
 import { searchMembers } from './member-search.mjs';
 import {
   createClanHeadChangeEvent,
@@ -408,7 +409,7 @@ function memberQueries(database, clanId, id, input) {
   ];
 }
 
-async function createMember(database, clanId, body) {
+export async function createMember(database, clanId, body) {
   const input = normalizeAdminInput(normalizeMemberInput, body);
   const data = await getClanData(database, clanId);
   const id = randomUUID();
@@ -464,7 +465,7 @@ async function createMember(database, clanId, body) {
   );
 }
 
-async function updateMember(database, clanId, id, body) {
+export async function updateMember(database, clanId, id, body) {
   uuid(id, 'Member ID');
   const data = await getClanData(database, clanId);
   const current = data.members.find((member) => member.id === id);
@@ -697,7 +698,7 @@ async function reorderSiblings(database, clanId, body) {
 }
 
 /** In the home clan this deletes the person everywhere; in a shared clan it only removes them from it. */
-async function deleteMember(database, clanId, id) {
+export async function deleteMember(database, clanId, id) {
   uuid(id, 'Member ID');
   const unshared = await database`
     DELETE FROM member_clans WHERE member_id = ${id} AND clan_id = ${clanId}
@@ -716,7 +717,7 @@ async function deleteMember(database, clanId, id) {
 }
 
 /** Adds a member from another clan to this one; the record stays shared. */
-async function shareMember(database, clanId, body) {
+export async function shareMember(database, clanId, body) {
   const memberId = uuid(body?.memberId, 'memberId');
   const clanRelation = body?.clanRelation;
   if (!['lineage', 'marriage'].includes(clanRelation)) {
@@ -888,7 +889,7 @@ async function deleteLocation(database, clanId, id) {
   }
 }
 
-async function createEvent(database, clanId, body) {
+export async function createEvent(database, clanId, body) {
   const input = normalizeAdminInput(normalizeEventInput, body);
   const id = randomUUID();
   await assertMemberIds(database, clanId, input.relatedMemberIds);
@@ -901,7 +902,7 @@ async function createEvent(database, clanId, body) {
   );
 }
 
-async function updateEvent(database, clanId, id, body) {
+export async function updateEvent(database, clanId, id, body) {
   uuid(id, 'Event ID');
   const data = await getClanData(database, clanId);
   const current = data.events.find((event) => event.id === id);
@@ -950,7 +951,7 @@ async function updateEvent(database, clanId, id, body) {
   );
 }
 
-async function deleteEvent(database, clanId, id) {
+export async function deleteEvent(database, clanId, id) {
   uuid(id, 'Event ID');
   const result = await database`
     DELETE FROM events WHERE id = ${id} AND clan_id = ${clanId} RETURNING id
@@ -1193,6 +1194,41 @@ async function handleRootRequest(request, response, url, env, database) {
     }
     if (request.method === 'DELETE' && id) {
       await deleteAccount(database, id);
+      sendJson(response, 200, { deleted: true }, origin);
+      return true;
+    }
+  }
+
+  // MCP clients that root or an account connected through OAuth.
+  const agentMatch = url.pathname.match(/^\/api\/admin\/agents(?:\/([^/]+))?$/);
+  if (agentMatch) {
+    const id = agentMatch[1] ? decodeURIComponent(agentMatch[1]) : null;
+    if (request.method === 'GET' && !id) {
+      sendJson(
+        response,
+        200,
+        await listConnectedAgents(
+          database,
+          env.OAUTH_PROVIDER,
+          env.MCP_RESOURCE,
+        ),
+        origin,
+      );
+      return true;
+    }
+    if (request.method === 'DELETE' && id) {
+      const userId = url.searchParams.get('user') ?? '';
+      if (
+        !env.OAUTH_PROVIDER ||
+        !/^[A-Za-z0-9_-]+$/.test(id) ||
+        (userId !== ROOT_GRANT_USER &&
+          !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+            userId,
+          ))
+      ) {
+        throw httpError(404, 'NOT_FOUND', 'Agent not found');
+      }
+      await env.OAUTH_PROVIDER.revokeGrant(id, userId);
       sendJson(response, 200, { deleted: true }, origin);
       return true;
     }
