@@ -350,7 +350,7 @@
 
 .site-header {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 1rem;
   width: min(100% - 1.25rem, 1180px);
@@ -385,21 +385,21 @@
 }
 .brand-copy h1 {
   margin: 0;
+  overflow-wrap: anywhere;
   font-size: 1.18rem;
   line-height: 1.1;
 }
 .header-tools {
   display: flex;
-  grid-column: 1 / -1;
   align-items: stretch;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 0.5rem;
 }
 .preference-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.4rem 1rem;
+  gap: 0.5rem;
 }
 .theme-toggle {
   min-height: 2.75rem;
@@ -407,37 +407,37 @@
 }
 .preference-picker {
   display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
   margin: 0;
-  color: var(--muted-foreground);
-  font-size: 0.8rem;
-  font-weight: 700;
-  white-space: nowrap;
 }
 .preference-picker__control {
   position: relative;
   display: inline-flex;
 }
-.preference-picker__face {
+/* the header's four buttons share one look: picker faces and the theme toggle */
+.preference-picker__face,
+.site-header .theme-toggle {
   display: inline-flex;
-  min-width: 4rem;
-  min-height: 2.75rem;
+  width: 2.75rem;
+  height: 2.75rem;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.3rem;
-  padding-inline: 0.7rem 0.5rem;
+  justify-content: center;
+  padding: 0;
   color: var(--foreground);
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 0.55rem;
+  box-shadow: none;
   font-size: 1rem;
   font-weight: 600;
 }
-.preference-picker__face svg {
-  width: 1rem;
-  height: 1rem;
-  color: var(--muted-foreground);
+.preference-picker__face svg,
+.site-header .theme-toggle svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+/* icon only: the button keeps its aria-label */
+.site-header .theme-toggle span {
+  display: none;
 }
 .preference-picker__select {
   position: absolute;
@@ -2267,13 +2267,11 @@ body {
 }
 @media (max-width: 580px) {
   .site-header {
-    position: relative;
-    gap: 0.75rem;
+    gap: 0.5rem;
     padding-bottom: 0.85rem;
   }
   .brand-copy {
     min-width: 0;
-    padding-right: 5.25rem;
   }
   .brand-mark {
     width: 2.6rem;
@@ -2283,31 +2281,20 @@ body {
     font-size: 0.68rem;
     letter-spacing: 0.1em;
   }
-  .site-header .theme-toggle {
-    position: absolute;
-    top: max(1rem, env(safe-area-inset-top));
-    right: 0;
-    padding-inline: 0.7rem;
-  }
   .header-tools {
-    gap: 0;
+    gap: 0.35rem;
   }
   .preference-controls {
     flex-wrap: nowrap;
-    gap: 0.5rem;
+    gap: 0.35rem;
   }
-  .preference-picker {
-    gap: 0.3rem;
-    font-size: 0.72rem;
+  /* four buttons (clan switcher shown): a 2x2 grid beside the name */
+  .header-tools:has(.clan-picker__icon) {
+    display: grid;
+    grid-template-columns: repeat(2, auto);
   }
-  .preference-picker__face {
-    min-width: 3.1rem;
-    gap: 0.15rem;
-    padding-inline: 0.5rem 0.3rem;
-  }
-  .preference-picker__face svg {
-    width: 0.85rem;
-    height: 0.85rem;
+  .header-tools:has(.clan-picker__icon) .preference-controls {
+    display: contents;
   }
   .main-nav {
     margin-top: 0.85rem;
@@ -2436,13 +2423,10 @@ html.dark[data-platform='ios'] .main-nav [data-active] {
     width: min(1180px, calc(100% - 3rem));
   }
   .site-header {
-    grid-template-columns: auto 1fr auto;
     padding: 1.4rem 0 1.15rem;
   }
   .header-tools {
-    grid-column: auto;
-    align-items: flex-end;
-    flex-direction: column;
+    align-items: center;
   }
   .brand-mark {
     width: 3rem;
@@ -2561,13 +2545,7 @@ html.dark[data-platform='ios'] .main-nav [data-active] {
   }
 }
 
-/* Archive clan picker, and the root space's rename form and clan checkboxes. */
-.clan-picker__face {
-  max-width: 9rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+/* Root space's rename form and clan checkboxes. */
 .root-space-trigger {
   align-self: flex-end;
 }

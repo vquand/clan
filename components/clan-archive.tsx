@@ -2,6 +2,7 @@
 
 import {
   ArrowLeft,
+  ArrowLeftRight,
   ArrowRight,
   CalendarDays,
   Flag,
@@ -363,8 +364,9 @@ const READING_SIZE_OPTIONS = [
 ] as const;
 
 /**
- * A compact "Label: [value]" control. The visible face is decorative; a
- * transparent native <select> covers it, so tapping opens the system picker
+ * A compact [value] control with a screen-reader label. The visible face is
+ * decorative; a transparent native <select> covers it, so tapping opens the
+ * system picker
  * (the scrolling wheel on iOS).
  */
 function PreferencePicker({
@@ -382,11 +384,10 @@ function PreferencePicker({
 }) {
   return (
     <label className="preference-picker">
-      <span className="preference-picker__label">{label}:</span>
+      <span className="sr-only">{label}</span>
       <span className="preference-picker__control">
         <span className="preference-picker__face" aria-hidden="true">
           {face}
-          <ChevronDown aria-hidden="true" />
         </span>
         <select
           className="preference-picker__select"
@@ -1455,11 +1456,7 @@ export function ClanArchive({
             {clans.length > 1 && clanId && onSelectClan && (
               <PreferencePicker
                 label={translate(locale, 'clanSwitchLabel')}
-                face={
-                  <span className="clan-picker__face">
-                    {clans.find((clan) => clan.id === clanId)?.name}
-                  </span>
-                }
+                face={<ArrowLeftRight className="clan-picker__icon" />}
                 value={clanId}
                 onChange={onSelectClan}
                 options={clans.map((clan) => ({
