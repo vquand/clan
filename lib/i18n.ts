@@ -105,7 +105,7 @@ const vi = {
   rootAgentConnected: 'Kết nối ngày',
   rootDisconnectAgent: 'Ngắt kết nối',
   rootDisconnectAgentConfirm:
-    'Ngắt kết nối {name}? Trợ lý này sẽ mất quyền ngay và phải đăng nhập lại.',
+    'Ngắt kết nối {name}? Trợ lý này sẽ mất quyền trong vòng một phút và phải đăng nhập lại.',
   noClanAccess: 'Tài khoản này chưa được cấp quyền xem dòng họ nào.',
   requestFailed: 'Chưa thực hiện được. Vui lòng thử lại.',
   rootClanNameTaken: 'Đã có dòng họ trùng tên.',
@@ -334,7 +334,7 @@ const en: Record<MessageKey, string> = {
   rootAgentConnected: 'Connected on',
   rootDisconnectAgent: 'Disconnect',
   rootDisconnectAgentConfirm:
-    'Disconnect {name}? It loses access at once and must sign in again.',
+    'Disconnect {name}? It loses access within a minute and must sign in again.',
   noClanAccess: 'This account has not been given access to any clan yet.',
   requestFailed: 'The request failed. Please try again.',
   rootClanNameTaken: 'A clan with that name already exists.',
@@ -561,7 +561,7 @@ const fr: Record<MessageKey, string> = {
   rootAgentConnected: 'Connecté le',
   rootDisconnectAgent: 'Déconnecter',
   rootDisconnectAgentConfirm:
-    'Déconnecter {name} ? Il perd l’accès immédiatement et devra se reconnecter.',
+    'Déconnecter {name} ? Il perd l’accès d’ici une minute et devra se reconnecter.',
   requestFailed: 'La demande a échoué. Veuillez réessayer.',
   rootClanNameTaken: 'Un clan porte déjà ce nom.',
   rootPasswordTaken: 'Un autre compte utilise déjà ce mot de passe.',

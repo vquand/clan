@@ -70,7 +70,7 @@ The tools call the same functions as the web API, so they check the same fields,
 
 - **Root** reads and edits every clan, if it ticked edit access when it connected.
 - **Accounts** only read, and only the clans root gave them that have at least two members. Write tools are not offered to them.
-- Every request checks the grant again. Removing a clan from an account, giving the account a new password, deleting it, changing `ADMIN_USERNAME` or `ADMIN_SESSION_SECRET`, revoking the API key or disconnecting the agent in **Root space → AI agents** takes effect on the agent's next call.
+- Every request checks the grant again. Removing a clan from an account, giving the account a new password, deleting it, changing `ADMIN_USERNAME` or `ADMIN_SESSION_SECRET`, or revoking the API key takes effect on the agent's next call. Disconnecting the agent in **Root space → AI agents** removes its tokens from KV, which can take up to a minute to reach every Cloudflare location.
 
 ### The OAuth flow
 

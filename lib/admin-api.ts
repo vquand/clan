@@ -269,7 +269,7 @@ export function listRootAgents() {
   return request<RootAgentList>('/api/admin/agents');
 }
 
-/** Disconnects one AI agent: its tokens stop working at once. */
+/** Disconnects one AI agent; KV may take up to a minute to drop its tokens everywhere. */
 export function disconnectRootAgent(id: string, userId: string) {
   return request<{ deleted: true }>(
     `/api/admin/agents/${encodeURIComponent(id)}?user=${encodeURIComponent(userId)}`,
