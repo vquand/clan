@@ -104,7 +104,7 @@ function pickLocale(request) {
   return first === 'en' || first === 'fr' ? first : 'vi';
 }
 
-export function escapeHtml(value) {
+function escapeHtml(value) {
   return String(value).replace(
     /[&<>"']/g,
     (char) => `&#${char.charCodeAt(0)};`,

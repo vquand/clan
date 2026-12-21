@@ -628,6 +628,18 @@ void test('accounts connect read-only to their own clans, and a new password cut
   assert.equal(raw.status, 401);
 });
 
+void test('the old shared family password connects as the Khách account', async (t) => {
+  const { call, fetchLike } = setup(t);
+  const clientId = await registerClient(call);
+  const token = await connect(call, clientId, { password: 'family-password' });
+  assert.equal(token.scope, 'clan:read');
+  const mcp = await mcpClient(fetchLike, token.access_token);
+  const me = await mcp.ok('whoami');
+  assert.equal(me.role, 'account');
+  assert.equal(me.name, 'Khách');
+  assert.deepEqual(await mcp.tools(), READ_TOOLS);
+});
+
 void test('root can connect read-only, and a new root secret ends root grants', async (t) => {
   const { env, call, fetchLike } = setup(t);
   const clientId = await registerClient(call);

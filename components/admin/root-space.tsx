@@ -70,6 +70,16 @@ import { compressAvatarImage } from '@/lib/avatar-image';
 import { fuzzyMatch } from '@/lib/utils';
 import { LANGUAGE_NAMES, LOCALES, type Locale, translate } from '@/lib/i18n';
 
+const NO_AGENTS: RootAgentList = { enabled: false, endpoint: null, agents: [] };
+
+/** The agents list fails alone, so a KV outage does not lock root out of the other tabs. */
+function loadAgents() {
+  return listRootAgents().then(
+    (list) => ({ list, error: null as unknown }),
+    (error: unknown) => ({ list: NO_AGENTS, error }),
+  );
+}
+
 function ClanCheckboxes({
   idPrefix,
   clans,
@@ -252,11 +262,8 @@ export function RootSpace({
   const [clans, setClans] = useState<RootClan[]>([]);
   const [accounts, setAccounts] = useState<RootAccount[]>([]);
   const [apiKey, setApiKey] = useState<RootApiKeyStatus>({ createdAt: null });
-  const [agents, setAgents] = useState<RootAgentList>({
-    enabled: false,
-    endpoint: null,
-    agents: [],
-  });
+  const [agentsError, setAgentsError] = useState<unknown>(null);
+  const [agents, setAgents] = useState<RootAgentList>(NO_AGENTS);
   /** A key just made: shown once in a dialog. */
   const [newKey, setNewKey] = useState<{ key: string; copied: boolean } | null>(
     null,
@@ -286,14 +293,15 @@ export function RootSpace({
       listRootClans(),
       listRootAccounts(),
       getRootApiKey(),
-      listRootAgents(),
+      loadAgents(),
     ])
       .then(([nextClans, nextAccounts, nextKey, nextAgents]) => {
         if (!active) return;
         setClans(nextClans);
         setAccounts(nextAccounts);
         setApiKey(nextKey);
-        setAgents(nextAgents);
+        setAgents(nextAgents.list);
+        setAgentsError(nextAgents.error);
         setLoaded(true);
       })
       .catch((caught: unknown) => {
@@ -309,12 +317,13 @@ export function RootSpace({
       listRootClans(),
       listRootAccounts(),
       getRootApiKey(),
-      listRootAgents(),
+      loadAgents(),
     ]);
     setClans(nextClans);
     setAccounts(nextAccounts);
     setApiKey(nextKey);
-    setAgents(nextAgents);
+    setAgents(nextAgents.list);
+    setAgentsError(nextAgents.error);
   }
 
   async function run(action: () => Promise<unknown>) {
@@ -841,7 +850,12 @@ export function RootSpace({
           <div className="root-panel__bar">
             <h2 id="root-agents-heading">{translate(locale, 'rootAgents')}</h2>
           </div>
-          {loaded && (
+          {agentsError !== null && (
+            <p className="admin-error" role="alert">
+              {adminErrorMessage(agentsError, locale)}
+            </p>
+          )}
+          {loaded && agentsError === null && (
             <p>
               {agents.enabled
                 ? translate(locale, 'rootAgentsIntro', {

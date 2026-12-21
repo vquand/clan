@@ -4,7 +4,6 @@ import { getAdminConfig } from './admin-auth.mjs';
 import {
   accountClans,
   listAccounts,
-  listClans,
   readableClans,
   verifyApiKey,
 } from './access.mjs';
@@ -45,7 +44,6 @@ export async function resolveMcpPrincipal(database, env, props) {
       role: 'root',
       name: null,
       via: props.via === 'api-key' ? 'api-key' : 'oauth',
-      clans: await listClans(database),
     };
   }
   if (props?.role === 'account' && typeof props.accountId === 'string') {
@@ -108,10 +106,7 @@ export async function listConnectedAgents(database, oauth, endpoint) {
           userRole: user.role,
           userName: user.name,
           clientId: grant.clientId,
-          clientName:
-            grant.metadata?.clientName ??
-            (await oauth.lookupClient(grant.clientId))?.clientName ??
-            grant.clientId,
+          clientName: grant.metadata?.clientName ?? grant.clientId,
           clientDomain: grant.metadata?.clientDomain ?? null,
           redirectHost: grant.metadata?.redirectHost ?? null,
           scope: grant.scope,
