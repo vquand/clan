@@ -512,6 +512,79 @@ test('member search, profile, tree, and calendar work without browser errors', a
   expect(errors).toEqual([]);
 });
 
+async function checkFullSpaceTree(
+  page: Page,
+  outputPath: (name: string) => string,
+) {
+  await serveSampleData(page);
+  await page.goto('/#tree');
+  await expect(page.locator('html')).toHaveAttribute('data-app-ready', 'true');
+  await page.getByRole('tab', { name: 'Gia phả' }).click();
+
+  const heading = page.getByRole('heading', { name: '3 thế hệ', exact: true });
+  const enter = page.getByRole('button', { name: 'Toàn màn hình' });
+  const headingBox = await heading.boundingBox();
+  const enterBox = await enter.boundingBox();
+  // Button sits on the heading line, at the right edge of the panel.
+  expect(enterBox!.y).toBeLessThan(headingBox!.y + headingBox!.height);
+  expect(enterBox!.y + enterBox!.height).toBeGreaterThan(headingBox!.y);
+  expect(enterBox!.x).toBeGreaterThan(headingBox!.x + headingBox!.width);
+  await page.screenshot({ path: outputPath('tree-normal.png') });
+
+  await enter.click();
+  const viewport = page.viewportSize()!;
+  await expect(heading).toBeHidden();
+  await expect(page.locator('.tree-view .member-legend')).toBeHidden();
+  const canvas = await page.locator('.tree-scroll').boundingBox();
+  expect(canvas).toEqual({ x: 0, y: 0, ...viewport });
+  const exit = page.getByRole('button', { name: 'Thoát toàn màn hình' });
+  await expect(exit).toBeVisible();
+  // Nothing else of the app (tab bar included) covers the exit button.
+  const exitBox = (await exit.boundingBox())!;
+  const topAtExit = await page.evaluate(
+    ([x, y]) =>
+      document.elementFromPoint(x, y)?.closest('button')?.textContent ?? '',
+    [exitBox.x + exitBox.width / 2, exitBox.y + exitBox.height / 2],
+  );
+  expect(topAtExit).toContain('Thoát toàn màn hình');
+  await page.screenshot({ path: outputPath('tree-fullscreen.png') });
+
+  await page
+    .locator('.family-tree')
+    .getByText('Lê Thu Lan', { exact: true })
+    .click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.screenshot({
+    path: outputPath('tree-fullscreen-member.png'),
+  });
+  await page.getByRole('button', { name: 'Close' }).click();
+
+  await exit.click();
+  await expect(heading).toBeVisible();
+  await expect(enter).toBeVisible();
+}
+
+test('full space tree view hides the rest of the app and exits from its floating button', async ({
+  page,
+}, testInfo) => {
+  await checkFullSpaceTree(page, (name) => testInfo.outputPath(name));
+});
+
+test('full space tree view covers the iPhone bottom tab bar', async ({
+  browser,
+}, testInfo) => {
+  const context = await browser.newContext({
+    viewport: { width: 393, height: 852 },
+    userAgent:
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+  });
+  const page = await context.newPage();
+  await checkFullSpaceTree(page, (name) =>
+    testInfo.outputPath(`iphone-${name}`),
+  );
+  await context.close();
+});
+
 test('opens the requested archive tab from the URL hash', async ({ page }) => {
   await serveSampleData(page);
   await page.goto('/#members');

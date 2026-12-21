@@ -12,6 +12,8 @@ import {
   ExternalLink,
   Flower2,
   LogOut,
+  Maximize2,
+  Minimize2,
   KeyRound,
   MapPin,
   Search,
@@ -673,6 +675,7 @@ function TreeView({
   } | null>(null);
   const suppressTreeClickRef = useRef(false);
   const [isPanning, setIsPanning] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const roots = members.filter(
     (member) =>
       member.clanRelation === 'lineage' &&
@@ -690,6 +693,29 @@ function TreeView({
     });
     return () => cancelAnimationFrame(frame);
   }, []);
+  useEffect(() => {
+    // Esc in browser fullscreen also leaves the full-space view.
+    const sync = () => {
+      if (!document.fullscreenElement) setIsFullscreen(false);
+    };
+    document.addEventListener('fullscreenchange', sync);
+    return () => {
+      document.removeEventListener('fullscreenchange', sync);
+      if (document.fullscreenElement) void document.exitFullscreen();
+    };
+  }, []);
+
+  // The view fills the window with CSS, so it works on iPhone, which has no Fullscreen API.
+  // Browser fullscreen is extra; it covers the whole page so member dialogs (portaled to <body>) stay visible.
+  function toggleFullscreen() {
+    if (isFullscreen) {
+      setIsFullscreen(false);
+      if (document.fullscreenElement) void document.exitFullscreen();
+      return;
+    }
+    setIsFullscreen(true);
+    void document.documentElement.requestFullscreen?.().catch(() => {});
+  }
 
   function handleTreePointerDown(event: ReactPointerEvent<HTMLElement>) {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
@@ -743,8 +769,11 @@ function TreeView({
   }
 
   return (
-    <section className="view-panel tree-view" aria-labelledby="tree-heading">
-      <div className="section-heading">
+    <section
+      className={`view-panel tree-view${isFullscreen ? ' tree-view--fullscreen' : ''}`}
+      aria-labelledby="tree-heading"
+    >
+      <div className="section-heading tree-heading">
         <div>
           <p className="eyebrow">{translate(locale, 'treeEyebrow')}</p>
           <h2 id="tree-heading">
@@ -752,6 +781,24 @@ function TreeView({
               generations: generationCount,
             })}
           </h2>
+        </div>
+        <div className="tree-actions">
+          <Button
+            variant="outline"
+            onClick={toggleFullscreen}
+            aria-label={translate(
+              locale,
+              isFullscreen ? 'treeExitFullscreen' : 'treeFullscreen',
+            )}
+          >
+            {isFullscreen ? <Minimize2 /> : <Maximize2 />}
+            <span className="tree-actions__label">
+              {translate(
+                locale,
+                isFullscreen ? 'treeExitFullscreen' : 'treeFullscreen',
+              )}
+            </span>
+          </Button>
         </div>
       </div>
       <section
