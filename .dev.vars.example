@@ -3,3 +3,5 @@ GUEST_PASSWORD=local-family-password
 ADMIN_USERNAME=admin
 ADMIN_PASSWORD=local-admin-password
 ADMIN_SESSION_SECRET=local-session-secret-change-in-production
+# Optional: turns on the MCP server for local testing (see README, AI agents).
+# MCP_RESOURCE=http://localhost:8787/mcp

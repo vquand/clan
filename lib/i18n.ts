@@ -90,6 +90,22 @@ const vi = {
   rootDone: 'Xong',
   rootDeleteKeyConfirm:
     'Thu hồi khóa API? Trợ lý dùng khóa này sẽ mất quyền ngay.',
+  rootAgents: 'Trợ lý AI',
+  rootAgentsIntro:
+    'Các trợ lý AI đã kết nối qua MCP. Địa chỉ để kết nối: {endpoint}. Trợ lý dùng khóa API không hiện ở đây; quản lý chúng ở thẻ Khóa API.',
+  rootAgentsOff:
+    'MCP chưa được bật trên trang này, nên chưa trợ lý AI nào kết nối được. Xem hướng dẫn trong README để bật.',
+  rootNoAgents: 'Chưa có trợ lý AI nào kết nối.',
+  rootAgentName: 'Trợ lý',
+  rootAgentSentTo: 'gửi tới {host}',
+  rootAgentUser: 'Đăng nhập bằng',
+  rootAgentAccess: 'Quyền',
+  rootAgentRead: 'Chỉ xem',
+  rootAgentWrite: 'Xem và sửa',
+  rootAgentConnected: 'Kết nối ngày',
+  rootDisconnectAgent: 'Ngắt kết nối',
+  rootDisconnectAgentConfirm:
+    'Ngắt kết nối {name}? Trợ lý này sẽ mất quyền ngay và phải đăng nhập lại.',
   noClanAccess: 'Tài khoản này chưa được cấp quyền xem dòng họ nào.',
   requestFailed: 'Chưa thực hiện được. Vui lòng thử lại.',
   rootClanNameTaken: 'Đã có dòng họ trùng tên.',
@@ -303,6 +319,22 @@ const en: Record<MessageKey, string> = {
   rootDone: 'Done',
   rootDeleteKeyConfirm:
     'Revoke the API key? Agents using it lose access at once.',
+  rootAgents: 'AI agents',
+  rootAgentsIntro:
+    'AI agents connected through MCP. Connect them at {endpoint}. Agents that use the API key are not listed here; manage them in the API keys tab.',
+  rootAgentsOff:
+    'MCP is not turned on for this site yet, so no AI agent can connect. The README explains how to turn it on.',
+  rootNoAgents: 'No AI agent is connected yet.',
+  rootAgentName: 'Agent',
+  rootAgentSentTo: 'sends to {host}',
+  rootAgentUser: 'Signed in as',
+  rootAgentAccess: 'Access',
+  rootAgentRead: 'Read only',
+  rootAgentWrite: 'Read and edit',
+  rootAgentConnected: 'Connected on',
+  rootDisconnectAgent: 'Disconnect',
+  rootDisconnectAgentConfirm:
+    'Disconnect {name}? It loses access at once and must sign in again.',
   noClanAccess: 'This account has not been given access to any clan yet.',
   requestFailed: 'The request failed. Please try again.',
   rootClanNameTaken: 'A clan with that name already exists.',
@@ -514,6 +546,22 @@ const fr: Record<MessageKey, string> = {
   rootDeleteKeyConfirm:
     "Révoquer la clé API ? Les agents qui l'utilisent perdent l'accès aussitôt.",
   noClanAccess: 'Ce compte n’a encore accès à aucun clan.',
+  rootAgents: 'Agents IA',
+  rootAgentsIntro:
+    'Les agents IA connectés par MCP. Adresse de connexion : {endpoint}. Les agents qui utilisent la clé API ne sont pas listés ici ; gérez-les dans l’onglet Clés API.',
+  rootAgentsOff:
+    'MCP n’est pas encore activé sur ce site, aucun agent IA ne peut donc se connecter. Le README explique comment l’activer.',
+  rootNoAgents: 'Aucun agent IA n’est connecté pour le moment.',
+  rootAgentName: 'Agent',
+  rootAgentSentTo: 'envoie à {host}',
+  rootAgentUser: 'Connecté en tant que',
+  rootAgentAccess: 'Accès',
+  rootAgentRead: 'Lecture seule',
+  rootAgentWrite: 'Lecture et modification',
+  rootAgentConnected: 'Connecté le',
+  rootDisconnectAgent: 'Déconnecter',
+  rootDisconnectAgentConfirm:
+    'Déconnecter {name} ? Il perd l’accès immédiatement et devra se reconnecter.',
   requestFailed: 'La demande a échoué. Veuillez réessayer.',
   rootClanNameTaken: 'Un clan porte déjà ce nom.',
   rootPasswordTaken: 'Un autre compte utilise déjà ce mot de passe.',

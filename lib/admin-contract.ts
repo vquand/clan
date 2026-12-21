@@ -70,6 +70,33 @@ export interface RootAccount {
   clanIds: string[];
 }
 
+/** An AI agent (MCP client) that root or an account connected through OAuth. */
+export interface RootAgent {
+  /** The OAuth grant ID; disconnecting revokes it. */
+  id: string;
+  /** Who signed in: `root`, or an account ID. */
+  userId: string;
+  userRole: 'root' | 'account';
+  userName: string | null;
+  clientId: string;
+  /** Self-chosen by the client unless `clientDomain` is set. */
+  clientName: string;
+  clientDomain: string | null;
+  /** Where the client's sign-in sent its tokens. */
+  redirectHost: string | null;
+  scope: string[];
+  createdAt: string;
+  expiresAt: string | null;
+}
+
+export interface RootAgentList {
+  /** False until MCP is set up on the site. */
+  enabled: boolean;
+  /** The URL MCP clients connect to. */
+  endpoint: string | null;
+  agents: RootAgent[];
+}
+
 /** The root API key's status; `key` is present only right after it is made. */
 export interface RootApiKeyStatus {
   createdAt: string | null;

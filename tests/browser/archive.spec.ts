@@ -23,6 +23,11 @@ async function serveRootSpace(page: Page) {
   await page.route('**/api/admin/api-key', async (route) => {
     await route.fulfill({ json: { createdAt: null } });
   });
+  await page.route('**/api/admin/agents', async (route) => {
+    await route.fulfill({
+      json: { enabled: false, endpoint: null, agents: [] },
+    });
+  });
 }
 
 async function openArchiveFromRootSpace(page: Page) {
@@ -1072,6 +1077,69 @@ test('root makes the API key, sees it once, replaces it and revokes it', async (
   page.once('dialog', (confirm) => void confirm.accept());
   await page.getByRole('button', { name: 'Thu hồi' }).click();
   await expect(page.getByText('Chưa có khóa API.')).toBeVisible();
+});
+
+test('root sees connected AI agents and disconnects one', async ({ page }) => {
+  await serveRootSpace(page);
+  await page.route('**/api/admin/session', async (route) => {
+    await route.fulfill({ json: { authenticated: true } });
+  });
+  let agents = [
+    {
+      id: 'grant-1',
+      userId: 'root',
+      userRole: 'root',
+      userName: null,
+      clientId: 'client-1',
+      clientName: 'Claude',
+      clientDomain: null,
+      redirectHost: 'claude.ai',
+      scope: ['clan:read', 'clan:write'],
+      createdAt: '2026-12-21T01:00:00.000Z',
+      expiresAt: null,
+    },
+    {
+      id: 'grant-2',
+      userId: 'account-1',
+      userRole: 'account',
+      userName: 'Cô Ba',
+      clientId: 'client-2',
+      clientName: 'Cursor',
+      clientDomain: null,
+      redirectHost: 'localhost',
+      scope: ['clan:read'],
+      createdAt: '2026-12-20T01:00:00.000Z',
+      expiresAt: null,
+    },
+  ];
+  const removed: string[] = [];
+  await page.route('**/api/admin/agents**', async (route) => {
+    const url = new URL(route.request().url());
+    if (route.request().method() === 'DELETE') {
+      removed.push(`${url.pathname}${url.search}`);
+      agents = agents.filter((agent) => !url.pathname.endsWith(agent.id));
+      await route.fulfill({ json: { deleted: true } });
+      return;
+    }
+    await route.fulfill({
+      json: { enabled: true, endpoint: 'https://clan.example/mcp', agents },
+    });
+  });
+
+  await page.goto('/root/agents');
+  await expect(page.getByRole('heading', { name: 'Trợ lý AI' })).toBeVisible();
+  await expect(page.getByText(/https:\/\/clan\.example\/mcp/)).toBeVisible();
+  const claude = page.getByRole('row', { name: /Claude/ });
+  await expect(claude).toContainText('Xem và sửa');
+  await expect(claude).toContainText('gửi tới claude.ai');
+  const cursor = page.getByRole('row', { name: /Cursor/ });
+  await expect(cursor).toContainText('Cô Ba');
+  await expect(cursor).toContainText('Chỉ xem');
+
+  page.once('dialog', (confirm) => void confirm.accept());
+  await cursor.getByRole('button', { name: 'Ngắt kết nối' }).click();
+  await expect(page.getByRole('row', { name: /Cursor/ })).toHaveCount(0);
+  expect(removed).toEqual(['/api/admin/agents/grant-2?user=account-1']);
 });
 
 test('root edits members, events and locations in the clan editor', async ({

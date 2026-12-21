@@ -67,7 +67,7 @@ export async function listClans(database) {
   return rows.map(clanSummary);
 }
 
-async function accountClans(database, accountId) {
+export async function accountClans(database, accountId) {
   const rows = await database`
     SELECT clans.id, clans.name, clans.avatar_image_url
     FROM account_clans
@@ -141,7 +141,7 @@ export function hasRootSession(request, env) {
 }
 
 /** Clans with fewer than two members are not shown to readers yet; root edits them in the root space. */
-async function readableClans(database, clans) {
+export async function readableClans(database, clans) {
   const rows = await database`
     SELECT clan_id FROM (
       SELECT clan_id FROM members UNION ALL SELECT clan_id FROM member_clans
@@ -541,15 +541,19 @@ export async function deleteApiKey(database) {
   await database`DELETE FROM root_api_key`;
 }
 
+/** Whether `key` is the current root API key. */
+export async function verifyApiKey(database, key) {
+  if (!database || typeof key !== 'string' || !key.startsWith(API_KEY_PREFIX))
+    return false;
+  const rows =
+    await database`SELECT id FROM root_api_key WHERE key_hash = ${apiKeyHash(key)}`;
+  return rows.length > 0;
+}
+
 /** Throws 401 unless the request carries the root API key as `Bearer clan_…`. */
 export async function requestApiKey(request, database) {
   const match = /^Bearer\s+(\S+)$/i.exec(request.headers.authorization ?? '');
-  const key = match?.[1];
-  const rows =
-    database && key?.startsWith(API_KEY_PREFIX)
-      ? await database`SELECT id FROM root_api_key WHERE key_hash = ${apiKeyHash(key)}`
-      : [];
-  if (rows.length === 0) {
+  if (!(await verifyApiKey(database, match?.[1]))) {
     throw httpError(401, 'UNAUTHENTICATED', 'A valid API key is required');
   }
 }

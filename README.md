@@ -6,7 +6,7 @@ Production runs entirely on Cloudflare: Workers Static Assets serves the static 
 
 See [the Cloudflare migration and setup guide](docs/cloudflare-migration.md) for account resources, the Neon transfer, deployment, verification, and rollback.
 
-The [API reference](docs/api.md) lists every endpoint, including the agent API: a root API key that lets an AI agent list clans and manage their members.
+The [API reference](docs/api.md) lists every endpoint, including the agent API: a root API key that lets an AI agent list clans and manage their members. AI agents can also connect as an MCP server with OAuth sign-in; see [AI agents (MCP)](#ai-agents-mcp).
 
 ## Local development
 
@@ -40,7 +40,7 @@ Calendar apps cannot send login cookies, so the link carries a signed token: `GE
 
 The archive holds several clans. The admin account (`ADMIN_USERNAME` / `ADMIN_PASSWORD`) is **root**: it opens every clan, edits members, events and locations, and manages clans and accounts in the **root space** (**Không gian root**). Root signs in with **Đăng nhập root** on the sign-in screen or at the bottom of an archive; in an archive, **Về không gian root** goes back.
 
-- **Pages.** `/` lists the clans the viewer may open, or opens the clan straight away when there is only one. `/clan/<id>` is one clan's read-only archive. `/root` (same as `/root/clans`), `/root/accounts` and `/root/keys` are the root space's tabs, and `/root/clan/<id>/edit` is root's editor for one clan, with sections for members, sibling order, events and locations. Other `/root/...` paths show the 404 page.
+- **Pages.** `/` lists the clans the viewer may open, or opens the clan straight away when there is only one. `/clan/<id>` is one clan's read-only archive. `/root` (same as `/root/clans`), `/root/accounts`, `/root/keys` and `/root/agents` are the root space's tabs, and `/root/clan/<id>/edit` is root's editor for one clan, with sections for members, sibling order, events and locations. Other `/root/...` paths show the 404 page.
 
 - **Clans.** Root creates, renames and deletes clans. Deleting a clan removes its members, events and locations and cannot be undone. Readers, including root in the archive, see a clan only once it has at least two members; root fills a new clan in its editor first. Name a clan by its family name (for example `Đỗ Văn`); the title then reads "Họ Đỗ Văn". Migration `0002_multi_clan.sql` moves all existing records into one clan named `Default clan`, which keeps showing `CLAN_DISPLAY_NAME` until root renames it.
 - **Member CRUD is root-only.** Root edits a clan in its editor (**Chỉnh sửa** on the clan's row); the archive itself is read-only for everyone. The clan picker in an archive's header switches clans. A person can be shared into several clans as one record (see *People in more than one clan* in [the API reference](docs/api.md)). A clan shows only the parent and spouse links among its own people. Each clan has its own clan head and location names.
@@ -49,6 +49,56 @@ The archive holds several clans. The admin account (`ADMIN_USERNAME` / `ADMIN_PA
 - There is no shared family password any more. The old `GUEST_PASSWORD` becomes the account **Khách**, with that password and the original `Default clan`. The account is created the first time someone signs in with the old password or opens the site with an old shared-password cookie, so nobody has to sign in again. Root manages Khách like any other account. Changing its password also signs out the old cookies. To shut out the old password, change Khách's password; do not delete Khách. While `GUEST_PASSWORD` is set, a deleted Khách comes back the next time someone signs in with the old password, opens the site with an old cookie or loads an old calendar link. Remove the secret once everyone has moved to their own account. Removing the secret also stops every calendar link made with the old shared password, so ask relatives to copy a new link while signed in as Khách first. Khách needs `ADMIN_USERNAME` and `ADMIN_PASSWORD` to be set; without them, a site with a database no longer accepts the old password. Without a database, the demo still uses `GUEST_PASSWORD` as a shared password.
 
 The Cloudflare deploy workflow applies the migration (`npm run db:migrate:remote`) before it deploys the Worker.
+
+## AI agents (MCP)
+
+The Worker can serve a remote [MCP](https://modelcontextprotocol.io) server at `/mcp`, so AI agents such as Claude, Claude Code, Cursor or ChatGPT can read and edit the archive. It uses Cloudflare's Agents SDK (`createMcpHandler`, stateless, so any number of agents can connect at once) and Cloudflare's [Workers OAuth Provider](https://github.com/cloudflare/workers-oauth-provider) for sign-in. Agents sign in with OAuth; the root API key still works as a fallback.
+
+### Tools
+
+| Tool | Who | Does |
+|---|---|---|
+| `whoami` | everyone | Who the connection acts for and whether it can edit. |
+| `list_clans` | everyone | Clans this connection can open, with IDs. |
+| `search_members`, `get_member` | everyone | Find members by name (accent-insensitive) or read one. |
+| `list_events`, `get_event`, `list_locations` | everyone | A clan's events and saved locations. |
+| `create_clan`, `update_clan`, `delete_clan` | root with edit access | Clan CRUD. |
+| `create_member`, `update_member`, `delete_member`, `share_member` | root with edit access | Member CRUD, and sharing a person into another clan. |
+| `create_event`, `update_event`, `delete_event` | root with edit access | Event CRUD. |
+
+The tools call the same functions as the web API, so they check the same fields, relationships and clan-head rules; the fields are listed in [the API reference](docs/api.md#member-fields). Permissions follow the web app:
+
+- **Root** reads and edits every clan, if it ticked edit access when it connected.
+- **Accounts** only read, and only the clans root gave them that have at least two members. Write tools are not offered to them.
+- Every request checks the grant again. Removing a clan from an account, giving the account a new password, deleting it, changing `ADMIN_USERNAME` or `ADMIN_SESSION_SECRET`, revoking the API key or disconnecting the agent in **Root space → AI agents** takes effect on the agent's next call.
+
+### The OAuth flow
+
+1. The agent calls `/mcp` without a token and gets `401` with a link to `/.well-known/oauth-protected-resource/mcp`, which names this site as the authorization server.
+2. The agent registers itself at `/oauth/register` (dynamic client registration), or uses a Client ID Metadata Document URL as its client ID.
+3. The agent opens `/authorize` in the person's browser. The page shows the agent's name and where its tokens will go, and asks the person to sign in: root with `ADMIN_USERNAME` and `ADMIN_PASSWORD`, or an account with its password only. The person chooses whether to allow editing (root only) and presses **Cho phép** (Allow) or **Từ chối** (Deny). Failed sign-ins are rate-limited per IP like the web login.
+4. The agent trades the code for tokens at `/oauth/token` with PKCE. Access tokens last one hour; refresh tokens last 30 days.
+5. The agent calls `/mcp` with `Authorization: Bearer <token>`.
+
+Scopes: `clan:read` and `clan:write`. Tokens are bound to `MCP_RESOURCE` and are stored only as hashes in the `OAUTH_KV` namespace.
+
+Root sees every connected agent in **Root space → AI agents** (`/root/agents`): the agent's name, who signed in, its access and when it connected, with **Ngắt kết nối** (Disconnect) to revoke it. Agents that use the API key are not listed there.
+
+### Turn it on
+
+MCP stays off, and `/mcp`, `/authorize`, `/oauth/*` and `/.well-known/oauth-*` return `404 MCP_NOT_CONFIGURED`, until both of these are set:
+
+1. **`OAUTH_KV`**: `wrangler.worker.jsonc` binds a KV namespace with no ID, and Wrangler creates it on the next deploy. A deploy from your own machine (`npm run deploy`, after `npx wrangler login`) can create it. The GitHub Actions token also needs **Workers KV Storage: Edit** for that. Or create it first with `npx wrangler kv namespace create OAUTH_KV --config wrangler.worker.jsonc` and put the printed `id` into the binding.
+2. **`MCP_RESOURCE`**: the exact URL agents connect to, ending in `/mcp`, such as `https://dovan.<your-subdomain>.workers.dev/mcp` or `https://<your-domain>/mcp`. Every token is bound to it, so use the address agents will use. Set it with `npx wrangler secret put MCP_RESOURCE --config wrangler.worker.jsonc`.
+
+For local testing, add `MCP_RESOURCE=http://localhost:8787/mcp` to `.dev.vars`; `npm run dev:worker` simulates KV locally.
+
+### Connect an agent
+
+- **Claude** (claude.ai or the desktop app): **Settings → Connectors → Add custom connector**, paste the `MCP_RESOURCE` URL, then sign in on the page that opens.
+- **Claude Code**: `claude mcp add --transport http clan https://<your-domain>/mcp`, then run `/mcp` in Claude Code and choose the server to sign in.
+- **Other clients**: any client that supports Streamable HTTP with OAuth. For a quick look, run `npx @modelcontextprotocol/inspector` and connect to the URL.
+- **API key fallback**: clients that cannot do OAuth can send the root API key from **Root space → API keys** as a header, for example `claude mcp add --transport http clan https://<your-domain>/mcp --header "Authorization: Bearer clan_…"`. The key acts as root with edit access.
 
 ## Privacy and data
 

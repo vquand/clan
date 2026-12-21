@@ -10,6 +10,10 @@ void test('parseAppRoute maps root, tab and clan paths', () => {
     kind: 'root',
     tab: 'accounts',
   });
+  assert.deepEqual(parseAppRoute('/root/agents'), {
+    kind: 'root',
+    tab: 'agents',
+  });
   assert.deepEqual(parseAppRoute('/root/nope'), { kind: 'home' });
   assert.deepEqual(parseAppRoute(rootPath({ tab: 'clan', clanId: 'a b' })), {
     kind: 'root',

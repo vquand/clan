@@ -5,6 +5,7 @@ import type {
   AdminData,
   RootAccount,
   RootAccountInput,
+  RootAgentList,
   RootApiKeyStatus,
   RootClan,
 } from './admin-contract';
@@ -262,4 +263,16 @@ export function deleteRootApiKey() {
   return request<{ deleted: true }>('/api/admin/api-key', {
     method: 'DELETE',
   });
+}
+
+export function listRootAgents() {
+  return request<RootAgentList>('/api/admin/agents');
+}
+
+/** Disconnects one AI agent: its tokens stop working at once. */
+export function disconnectRootAgent(id: string, userId: string) {
+  return request<{ deleted: true }>(
+    `/api/admin/agents/${encodeURIComponent(id)}?user=${encodeURIComponent(userId)}`,
+    { method: 'DELETE' },
+  );
 }
