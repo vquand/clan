@@ -219,7 +219,6 @@ async function signIn(database, env, username, password) {
     return credentialsMatch(username, password, getAdminConfig(env))
       ? {
           userId: ROOT_GRANT_USER,
-          label: 'root',
           props: { role: 'root', marker: rootGrantMarker(env) },
         }
       : null;
@@ -230,11 +229,8 @@ async function signIn(database, env, username, password) {
   }
   const account = await findAccountByPassword(database, password, env);
   if (!account) return null;
-  const [row] =
-    await database`SELECT name FROM accounts WHERE id = ${account.id}`;
   return {
     userId: account.id,
-    label: row?.name ?? account.id,
     props: {
       role: 'account',
       accountId: account.id,
